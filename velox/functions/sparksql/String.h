@@ -1215,8 +1215,8 @@ struct ConvFunction {
     }
     // Consistent with spark, only supports fromBase belonging to [2, 36]
     // and toBase belonging to [2, 36] or [-36, -2].
-    if (fromBase < kMinBase || fromBase > kMaxBase ||
-        std::abs(toBase) < kMinBase || std::abs(toBase) > kMaxBase) {
+    if (fromBase < kMinBase || fromBase > kMaxBase || toBase < -kMaxBase ||
+        toBase > kMaxBase || (toBase > -kMinBase && toBase < kMinBase)) {
       return false;
     }
     return true;
