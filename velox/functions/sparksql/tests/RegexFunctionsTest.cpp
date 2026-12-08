@@ -381,6 +381,49 @@ TEST_F(RegexFunctionsTest, regexpReplaceBackslashEscapes) {
   assertEqualVectors(result, expected);
 }
 
+TEST_F(RegexFunctionsTest, regexpReplaceEscapedDollarLiterals) {
+  const std::string pattern = "(?<word>[a-z]+)";
+  const std::vector<std::string> replacements = {
+      R"(\$1)",
+      R"(\$12)",
+      R"(\${word})",
+      R"(\${missing})",
+      R"(\\$1)",
+      R"(\\${word})",
+      R"(\\\$1)",
+      R"(\\\${missing})",
+      R"(\$1:$1:\${word}:${word})"};
+  const std::vector<std::string> expected = {
+      "$1",
+      "$12",
+      "${word}",
+      "${missing}",
+      R"(\abc)",
+      R"(\abc)",
+      R"(\$1)",
+      R"(\${missing})",
+      "$1:abc:${word}:abc"};
+  for (size_t i = 0; i < replacements.size(); ++i) {
+    SCOPED_TRACE(replacements[i]);
+    EXPECT_EQ(testRegexpReplace("abc", pattern, replacements[i]), expected[i]);
+    EXPECT_EQ(
+        testRegexpReplace("xabc", pattern, replacements[i], 2),
+        "x" + expected[i]);
+  }
+  const std::vector<std::string> inputs(replacements.size(), "abc");
+  assertEqualVectors(
+      convertOutput(expected, 1),
+      testingRegexpReplaceRows(
+          inputs,
+          std::vector<std::string>(replacements.size(), pattern),
+          replacements));
+  assertEqualVectors(
+      convertOutput(expected, 1),
+      testingRegexpReplaceConstantPattern(inputs, pattern, replacements));
+  VELOX_ASSERT_THROW(
+      testRegexpReplace("abc", pattern, R"(\\${missing})"), "unknown group");
+}
+
 TEST_F(RegexFunctionsTest, regexpReplacePosition) {
   std::string output1 = "abc";
   std::string output2 = "bc";

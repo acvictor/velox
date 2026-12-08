@@ -117,6 +117,15 @@ TEST_F(RegexpReplaceTest, withReplacement) {
   test::assertEqualVectors(expected, result);
 }
 
+TEST_F(RegexpReplaceTest, escapedDollarLiterals) {
+  EXPECT_EQ(regexpReplace("abc", "(?<word>[a-z]+)", R"(\$1)"), "$1");
+  EXPECT_EQ(
+      regexpReplace("abc", "(?<word>[a-z]+)", R"(\${missing})"), "${missing}");
+  EXPECT_EQ(regexpReplace("abc", "(?<word>[a-z]+)", R"(\\$1)"), R"(\abc)");
+  EXPECT_EQ(
+      regexpReplace("abc", "(?<word>[a-z]+)", R"(\$1:${word})"), "$1:abc");
+}
+
 TEST_F(RegexpReplaceTest, lambda) {
   auto input = makeRowVector({
       makeFlatVector<std::string>(

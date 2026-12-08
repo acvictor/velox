@@ -16,6 +16,7 @@
 #pragma once
 
 #include <memory>
+#include <string_view>
 #include <vector>
 
 #include <re2/re2.h>
@@ -437,9 +438,9 @@ std::string unescapeReplacement(const std::string& replacement);
 /// syntax for java.util.regex used by Presto and Spark. The required
 /// transformations are:
 /// 1. RE2 replacement only supports group index capture, so named capturing
-/// group references are converted to numbered captures.
+/// group references are converted to numbered captures unless escaped.
 /// 2. Group index capture in java.util.regex replacement is '$N', while in
-/// RE2 replacement it is '\N'. We convert it.
+/// RE2 replacement it is '\N'. We convert unescaped references.
 /// 3. java.util.regex silently drops a backslash that is followed by any
 /// character other than another backslash or a digit; RE2 instead rejects
 /// such sequences. To match Spark/Presto semantics we strip the leading
@@ -453,47 +454,37 @@ FOLLY_ALWAYS_INLINE std::string prepareRegexpReplaceReplacement(
     return std::string{};
   }
 
-  auto newReplacement = replacement.getString();
-
-  static const RE2 kExtractRegex(R"(\${([^}]*)})");
-  VELOX_DCHECK(
-      kExtractRegex.ok(),
-      "Invalid regular expression {}: {}.",
-      R"(\${([^}]*)})",
-      kExtractRegex.error());
-
-  // If newReplacement contains a reference to a
-  // named capturing group ${name}, replace the name with its index.
-  re2::StringPiece groupName[2];
-  while (kExtractRegex.Match(
-      newReplacement,
-      0,
-      newReplacement.size(),
-      RE2::UNANCHORED,
-      groupName,
-      2)) {
-    auto groupIter = re.NamedCapturingGroups().find(std::string(groupName[1]));
-    if (groupIter == re.NamedCapturingGroups().end()) {
-      VELOX_USER_FAIL(
-          "Invalid replacement sequence: unknown group {{ {} }}.",
-          std::string(groupName[1]));
+  const std::string_view input(replacement.data(), replacement.size());
+  std::string newReplacement;
+  newReplacement.reserve(input.size());
+  for (size_t i = 0; i < input.size(); ++i) {
+    if (input[i] == '\\' && i + 1 < input.size()) {
+      newReplacement.append(input.substr(i, 2));
+      ++i;
+      continue;
     }
-
-    RE2::GlobalReplace(
-        &newReplacement,
-        fmt::format(R"(\${{{}}})", std::string(groupName[1])),
-        fmt::format("${}", groupIter->second));
+    if (input[i] == '$' && i + 1 < input.size()) {
+      if (input[i + 1] >= '0' && input[i + 1] <= '9') {
+        newReplacement.push_back('\\');
+        continue;
+      }
+      if (input[i + 1] == '{') {
+        const auto end = input.find('}', i + 2);
+        if (end != std::string_view::npos) {
+          const auto name = std::string(input.substr(i + 2, end - i - 2));
+          const auto group = re.NamedCapturingGroups().find(name);
+          if (group == re.NamedCapturingGroups().end()) {
+            VELOX_USER_FAIL(
+                "Invalid replacement sequence: unknown group {{ {} }}.", name);
+          }
+          newReplacement += fmt::format("\\{}", group->second);
+          i = end;
+          continue;
+        }
+      }
+    }
+    newReplacement.push_back(input[i]);
   }
-
-  // Convert references to numbered capturing groups from $g to \g.
-  static const RE2 kConvertRegex(R"(\$(\d+))");
-  VELOX_DCHECK(
-      kConvertRegex.ok(),
-      "Invalid regular expression {}: {}.",
-      R"(\$(\d+))",
-      kConvertRegex.error());
-  RE2::GlobalReplace(&newReplacement, kConvertRegex, R"(\\\1)");
-
   return unescapeReplacement(newReplacement);
 }
 
