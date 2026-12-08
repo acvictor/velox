@@ -477,6 +477,29 @@ TEST_F(PlanNodeSerdeTest, mergeExchange) {
   }
 }
 
+TEST_F(PlanNodeSerdeTest, lazyDereference) {
+  auto data = makeRowVector(
+      {"c0", "c1"},
+      {makeRowVector(
+           {"a", "b"},
+           {makeFlatVector<int64_t>({1, 2}), makeFlatVector<int32_t>({3, 4})}),
+       makeFlatVector<int64_t>({5, 6})});
+  auto plan = PlanBuilder()
+                  .values({data})
+                  .lazyDereference({"c0.a", "c0.b", "c1"})
+                  .planNode();
+  testSerde(plan);
+
+  const auto copy = velox::ISerializable::deserialize<core::PlanNode>(
+      plan->serialize(), pool());
+  const auto* lazyDereference =
+      dynamic_cast<const core::LazyDereferenceNode*>(copy.get());
+  ASSERT_NE(lazyDereference, nullptr);
+  ASSERT_EQ(lazyDereference->name(), "LazyDereference");
+  ASSERT_EQ(*lazyDereference->outputType(), *plan->outputType());
+  ASSERT_EQ(lazyDereference->projections().size(), 3);
+}
+
 TEST_F(PlanNodeSerdeTest, localMerge) {
   PlanBuilder builder;
   auto plan = builder.newPlan()
