@@ -498,10 +498,14 @@ DEBUG_ONLY_TEST_F(RowNumberTest, recursiveSpill) {
       return fmt::format(
           "numSpills {}, maxSpillLevel {}", numSpills, maxSpillLevel);
     }
-  } testSettings[] = {{2, 3}, {8, 4}};
+  } testSettings[] = {{2, 3}, {8, 4}, {8, 6}, {8, 0}};
 
   for (const auto& testData : testSettings) {
     SCOPED_TRACE(testData.debugString());
+    const auto maxSpillLevels = std::min(
+        testData.maxSpillLevel == 0 ? 1 + SpillPartitionId::kMaxSpillLevel
+                                    : testData.maxSpillLevel,
+        1 + SpillPartitionId::kMaxSpillLevel);
     const auto spillDirectory = TempDirectoryPath::create();
     auto queryCtx = core::QueryCtx::create(executor_.get());
 
@@ -562,13 +566,13 @@ DEBUG_ONLY_TEST_F(RowNumberTest, recursiveSpill) {
     ASSERT_GT(planStats.spilledBytes, 0);
     ASSERT_EQ(
         planStats.spilledPartitions,
-        8 * 2 * std::min(testData.numSpills, testData.maxSpillLevel));
+        8 * 2 * std::min<uint32_t>(testData.numSpills, maxSpillLevels));
     ASSERT_GT(planStats.spilledFiles, 0);
     ASSERT_GT(planStats.spilledRows, 0);
 
     auto runTimeStats =
         task->taskStats().pipelineStats.back().operatorStats.at(1).runtimeStats;
-    if (testData.numSpills > testData.maxSpillLevel) {
+    if (testData.numSpills > maxSpillLevels) {
       ASSERT_GT(
           runTimeStats[std::string(Operator::kExceededMaxSpillLevel)].sum, 0);
     } else {

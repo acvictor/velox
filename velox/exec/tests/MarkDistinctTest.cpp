@@ -31,6 +31,7 @@ using namespace facebook::velox;
 using namespace facebook::velox::exec::test;
 using namespace facebook::velox::test;
 using facebook::velox::exec::Operator;
+using facebook::velox::exec::SpillPartitionId;
 using facebook::velox::exec::TestScopedSpillInjection;
 using facebook::velox::memory::testingRunArbitration;
 
@@ -473,7 +474,7 @@ DEBUG_ONLY_TEST_F(MarkDistinctTest, recursiveSpill) {
       return fmt::format(
           "numSpills {}, maxSpillLevel {}", numSpills, maxSpillLevel);
     }
-  } testSettings[] = {{2, 3}, {8, 4}};
+  } testSettings[] = {{2, 3}, {8, 4}, {8, 6}, {8, 0}};
 
   auto runShape = [&](const std::vector<RowVectorPtr>& vectors,
                       const core::PlanNodePtr& plan,
@@ -536,7 +537,11 @@ DEBUG_ONLY_TEST_F(MarkDistinctTest, recursiveSpill) {
 
     auto runTimeStats =
         task->taskStats().pipelineStats.back().operatorStats.at(1).runtimeStats;
-    if (targetNumSpills > maxSpillLevel) {
+    const auto maxSpillLevels = std::min(
+        maxSpillLevel == 0 ? 1 + SpillPartitionId::kMaxSpillLevel
+                           : maxSpillLevel,
+        1 + SpillPartitionId::kMaxSpillLevel);
+    if (targetNumSpills > maxSpillLevels) {
       ASSERT_GT(
           runTimeStats[std::string(Operator::kExceededMaxSpillLevel)].sum, 0);
     } else {

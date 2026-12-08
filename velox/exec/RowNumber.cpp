@@ -554,7 +554,9 @@ void RowNumber::setSpillPartitionBits(
             spillConfig_->startPartitionBit,
             spillConfig_->numPartitionBits) +
           spillConfig_->numPartitionBits;
-  if (spillConfig_->exceedSpillLevelLimit(startPartitionBitOffset)) {
+  if ((restoredPartitionId != nullptr &&
+       restoredPartitionId->spillLevel() >= SpillPartitionId::kMaxSpillLevel) ||
+      spillConfig_->exceedSpillLevelLimit(startPartitionBitOffset)) {
     exceededMaxSpillLevelLimit_ = true;
     return;
   }

@@ -2371,7 +2371,8 @@ void HashProbe::checkMaxSpillLevel(
         config->numPartitionBits;
     // Disable spilling if exceeding the max spill level and the query might
     // run out of memory if the restored partition still can't fit in memory.
-    if (config->exceedSpillLevelLimit(startPartitionBit)) {
+    if (restoredPartitionId->spillLevel() >= SpillPartitionId::kMaxSpillLevel ||
+        config->exceedSpillLevelLimit(startPartitionBit)) {
       RECORD_METRIC_VALUE(kMetricMaxSpillLevelExceededCount);
       FB_LOG_EVERY_MS(WARNING, 1'000)
           << "Exceeded spill level limit: " << config->maxSpillLevel

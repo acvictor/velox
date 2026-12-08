@@ -398,7 +398,8 @@ void HashBuild::setupSpiller(SpillPartition* spillPartition) {
         numPartitionBits;
     // Disable spilling if exceeding the max spill level and the query might run
     // out of memory if the restored partition still can't fit in memory.
-    if (config->exceedSpillLevelLimit(startPartitionBit)) [[unlikely]] {
+    if (spillPartition->id().spillLevel() >= SpillPartitionId::kMaxSpillLevel ||
+        config->exceedSpillLevelLimit(startPartitionBit)) [[unlikely]] {
       RECORD_METRIC_VALUE(kMetricMaxSpillLevelExceededCount);
       LOG(WARNING) << "Exceeded spill level limit: " << config->maxSpillLevel
                    << ", and disable spilling for memory pool: "
