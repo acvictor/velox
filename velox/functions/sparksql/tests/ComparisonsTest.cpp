@@ -15,6 +15,7 @@
  */
 
 #include "velox/common/base/tests/GTestUtils.h"
+#include "velox/functions/lib/SIMDComparisonUtil.h"
 #include "velox/functions/sparksql/tests/SparkFunctionBaseTest.h"
 
 #include <velox/vector/SimpleVector.h>
@@ -194,6 +195,40 @@ class ComparisonsTest : public SparkFunctionBaseTest {
     runAndCompare(functionName, {vector1, vector2}, expectedResult);
   }
 };
+
+TEST_F(ComparisonsTest, sparseComparisonWords) {
+  constexpr vector_size_t size = 257;
+  const auto left =
+      makeFlatVector<int64_t>(size, [](auto row) { return row % 5; });
+  const auto right =
+      makeFlatVector<int64_t>(size, [](auto row) { return row % 7; });
+  SelectivityVector rows(size, false);
+  for (const vector_size_t row : {1, 63, 65, 94, 127, 129, 191, 255}) {
+    rows.setValid(row, true);
+  }
+  rows.updateBounds();
+
+  for (const bool initialValue : {false, true}) {
+    VectorPtr result =
+        makeFlatVector<bool>(size, [&](auto /*row*/) { return initialValue; });
+    functions::detail::applyAutoSimdComparisonInternal(
+        rows,
+        left->rawValues(),
+        right->rawValues(),
+        [](const auto* lhs, const auto* rhs, auto row) {
+          return lhs[row] < rhs[row];
+        },
+        result);
+    auto* actual = result->asFlatVector<bool>();
+    for (vector_size_t row = 0; row < size; ++row) {
+      EXPECT_EQ(
+          actual->valueAt(row),
+          rows.isValid(row) ? left->valueAt(row) < right->valueAt(row)
+                            : initialValue)
+          << row;
+    }
+  }
+}
 
 TEST_F(ComparisonsTest, nullPredicatesTimestampUtc) {
   const Timestamp beforeEpoch{-1, 999'999'000};
