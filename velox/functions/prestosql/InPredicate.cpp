@@ -13,6 +13,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+ 
+#include <bit>
+
 #include "velox/expression/DecodedArgs.h"
 #include "velox/expression/VectorFunction.h"
 #include "velox/type/Filter.h"
@@ -234,13 +237,13 @@ createFloatingPointValuesFilter(
       if (values[i] == float{}) {
         values[i] = 0;
       }
-      intValues[i] = reinterpret_cast<const int32_t&>(
-          values[i]); // silently promote to int64
+      intValues[i] =
+          std::bit_cast<int32_t>(values[i]); // silently promote to int64
     } else {
       if (values[i] == double{}) {
         values[i] = 0;
       }
-      intValues[i] = reinterpret_cast<const int64_t&>(values[i]);
+      intValues[i] = std::bit_cast<int64_t>(values[i]);
     }
   }
   return {common::createBigintValues(intValues, nullAllowed), false};
@@ -449,7 +452,7 @@ class InPredicate : public exec::VectorFunction {
             // are treated the same.
             value = std::numeric_limits<float>::quiet_NaN();
           }
-          return filter_->testInt64(reinterpret_cast<const int32_t&>(value));
+          return filter_->testInt64(std::bit_cast<int32_t>(value));
         });
         break;
       case TypeKind::DOUBLE:
@@ -462,7 +465,7 @@ class InPredicate : public exec::VectorFunction {
             // are treated the same.
             value = std::numeric_limits<double>::quiet_NaN();
           }
-          return filter_->testInt64(reinterpret_cast<const int64_t&>(value));
+          return filter_->testInt64(std::bit_cast<int64_t>(value));
         });
         break;
       case TypeKind::BOOLEAN:

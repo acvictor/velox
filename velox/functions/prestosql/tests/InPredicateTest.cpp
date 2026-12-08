@@ -647,6 +647,63 @@ TEST_F(InPredicateTest, doubleWithZero) {
   assertEqualVectors(expected, result);
 }
 
+TEST_F(InPredicateTest, negativeZeroInList) {
+  auto realInput = makeRowVector({
+      makeFlatVector<float>({0.0f, -0.0f, 1.5f, 2.0f}),
+  });
+  auto doubleInput = makeRowVector({
+      makeFlatVector<double>({0.0, -0.0, 1.5, 2.0}),
+  });
+
+  // REAL, hash table filter.
+  {
+    auto result = evaluate<SimpleVector<bool>>(
+        makeInExpression(
+            "c0",
+            makeArrayVector<float>(
+                std::vector<std::vector<float>>{{-0.0f, 1.5f, 3.0f}}),
+            REAL()),
+        realInput);
+    assertEqualVectors(makeFlatVector<bool>({true, true, true, false}), result);
+  }
+
+  // REAL, single value filter.
+  {
+    auto result = evaluate<SimpleVector<bool>>(
+        makeInExpression(
+            "c0",
+            makeArrayVector<float>(std::vector<std::vector<float>>{{-0.0f}}),
+            REAL()),
+        realInput);
+    assertEqualVectors(
+        makeFlatVector<bool>({true, true, false, false}), result);
+  }
+
+  // DOUBLE, hash table filter.
+  {
+    auto result = evaluate<SimpleVector<bool>>(
+        makeInExpression(
+            "c0",
+            makeArrayVector<double>(
+                std::vector<std::vector<double>>{{-0.0, 1.5, 3.0}}),
+            DOUBLE()),
+        doubleInput);
+    assertEqualVectors(makeFlatVector<bool>({true, true, true, false}), result);
+  }
+
+  // DOUBLE, single value filter.
+  {
+    auto result = evaluate<SimpleVector<bool>>(
+        makeInExpression(
+            "c0",
+            makeArrayVector<double>(std::vector<std::vector<double>>{{-0.0}}),
+            DOUBLE()),
+        doubleInput);
+    assertEqualVectors(
+        makeFlatVector<bool>({true, true, false, false}), result);
+  }
+}
+
 TEST_F(InPredicateTest, double) {
   // No Null
   auto input = makeRowVector({
