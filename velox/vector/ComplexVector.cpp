@@ -1272,12 +1272,14 @@ void ArrayVector::prepareForReuse() {
 
   if (!offsets_->isMutable()) {
     offsets_ = allocateOffsets(BaseVector::length_, pool_);
+    rawOffsets_ = offsets_->as<vector_size_t>();
   } else {
     zeroOutBuffer(offsets_);
   }
 
   if (!sizes_->isMutable()) {
     sizes_ = allocateSizes(BaseVector::length_, pool_);
+    rawSizes_ = sizes_->as<vector_size_t>();
   } else {
     zeroOutBuffer(sizes_);
   }
@@ -1593,12 +1595,14 @@ void MapVector::prepareForReuse() {
 
   if (!offsets_->isMutable()) {
     offsets_ = allocateOffsets(BaseVector::length_, pool_);
+    rawOffsets_ = offsets_->as<vector_size_t>();
   } else {
     zeroOutBuffer(offsets_);
   }
 
   if (!sizes_->isMutable()) {
     sizes_ = allocateSizes(BaseVector::length_, pool_);
+    rawSizes_ = sizes_->as<vector_size_t>();
   } else {
     zeroOutBuffer(sizes_);
   }
