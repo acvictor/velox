@@ -110,8 +110,8 @@ TEST_F(TextWriterTest, write) {
           makeFlatVector<int16_t>({1, 2, 3}), // TODO null
           makeFlatVector<int32_t>({1, 2, 3}),
           makeFlatVector<int64_t>({1, 2, 3}),
-          makeFlatVector<float>({1.1, kInf, 3.1}),
-          makeFlatVector<double>({1.1, kNaN, 3.1}),
+          makeFlatVector<float>({-kInf, kInf, 3.1}),
+          makeFlatVector<double>({-kInf, kNaN, kInf}),
           makeFlatVector<Timestamp>(
               3, [](auto i) { return Timestamp(i, i * 1'000'000); }),
           makeFlatVector<StringView>({"hello", "world", "cpp"}, VARCHAR()),
@@ -171,14 +171,14 @@ TEST_F(TextWriterTest, write) {
   EXPECT_EQ(result[2][4], "3");
 
   // float
-  EXPECT_EQ(result[0][5], "1.100000");
+  EXPECT_EQ(result[0][5], "-Infinity");
   EXPECT_EQ(result[1][5], "Infinity");
   EXPECT_EQ(result[2][5], "3.100000");
 
   // double
-  EXPECT_EQ(result[0][6], "1.100000");
+  EXPECT_EQ(result[0][6], "-Infinity");
   EXPECT_EQ(result[1][6], "NaN");
-  EXPECT_EQ(result[2][6], "3.100000");
+  EXPECT_EQ(result[2][6], "Infinity");
 
   // timestamp
   EXPECT_EQ(result[0][7], "1969-12-31 16:00:00.000");
