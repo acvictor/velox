@@ -1146,6 +1146,43 @@ TEST_P(UnnestTest, spiltOutput) {
   }
 }
 
+TEST_P(UnnestTest, outputSizeOverflow) {
+  constexpr vector_size_t arraySize =
+      std::numeric_limits<vector_size_t>::max() / 2 + 1;
+  auto arrays = makeArrayVector<int64_t>({{1}, {1}});
+  arrays->elements() = makeConstant<int64_t>(1, arraySize);
+  arrays->setOffsetAndSize(0, 0, arraySize);
+  arrays->setOffsetAndSize(1, 0, arraySize);
+  auto input = makeRowVector({arrays});
+
+  for (const auto& [splitOutput, configSplitOutput] :
+       std::vector<std::pair<std::optional<bool>, bool>>{
+           {std::nullopt, false}, {false, false}, {false, true}}) {
+    auto plan = PlanBuilder()
+                    .values({input})
+                    .addNode([&](const core::PlanNodeId& id,
+                                 const core::PlanNodePtr& source) {
+                      return std::make_shared<core::UnnestNode>(
+                          id,
+                          std::vector<core::FieldAccessTypedExprPtr>{},
+                          std::vector<core::FieldAccessTypedExprPtr>{
+                              std::make_shared<core::FieldAccessTypedExpr>(
+                                  ARRAY(BIGINT()), "c0")},
+                          std::vector<std::optional<std::string>>{"element"},
+                          std::nullopt,
+                          std::nullopt,
+                          splitOutput,
+                          source);
+                    })
+                    .planNode();
+    VELOX_ASSERT_THROW(
+        AssertQueryBuilder(plan)
+            .config(core::QueryConfig::kUnnestSplitOutput, configSplitOutput)
+            .copyResults(pool()),
+        "Unnest output exceeds the maximum vector size with output splitting disabled");
+  }
+}
+
 // Test that UnnestNode::splitOutput overrides query config.
 TEST_P(UnnestTest, splitOutputNodeOverride) {
   const auto numBatches = 3;
