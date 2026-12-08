@@ -463,11 +463,8 @@ TEST(FilterTest, bigintValuesUsingHashTableSimdRejectsEmptyMarker) {
   // kEmptyMarker is outside [min, max].
   BigintValuesUsingHashTable small(1, 1'000, {1, 1'000}, false);
   EXPECT_FALSE(small.testInt64(kEmptyMarker));
-  EXPECT_EQ(
-      simd::toBitMask(small.testValues(xsimd::batch<int64_t>(kEmptyMarker))),
-      0);
   std::vector<int64_t> mixed(xsimd::batch<int64_t>::size);
-  for (int i = 0; i < mixed.size(); ++i) {
+  for (size_t i = 0; i < mixed.size(); ++i) {
     mixed[i] = i % 2 == 0 ? 1 : kEmptyMarker;
   }
   checkSimd(&small, mixed.data(), verify(small));
@@ -481,10 +478,22 @@ TEST(FilterTest, bigintValuesUsingHashTableSimdRejectsEmptyMarker) {
   EXPECT_FALSE(wide.testInt64(kEmptyMarker));
   EXPECT_EQ(
       simd::toBitMask(wide.testValues(xsimd::batch<int64_t>(kEmptyMarker))), 0);
-  for (int i = 0; i < mixed.size(); ++i) {
+  for (size_t i = 0; i < mixed.size(); ++i) {
     mixed[i] = i % 2 == 0 ? kEmptyMarker + 1 : kEmptyMarker;
   }
   checkSimd(&wide, mixed.data(), verify(wide));
+
+  // NOT IN inverts the same lookup, so it must pass the marker.
+  NegatedBigintValuesUsingHashTable negated(
+      kEmptyMarker - 1,
+      kEmptyMarker + 1,
+      {kEmptyMarker - 1, kEmptyMarker + 1},
+      false);
+  EXPECT_TRUE(negated.testInt64(kEmptyMarker));
+  EXPECT_EQ(
+      simd::toBitMask(negated.testValues(xsimd::batch<int64_t>(kEmptyMarker))),
+      simd::allSetBitMask<int64_t>());
+  checkSimd(&negated, mixed.data(), verify(negated));
 
   // A listed key occupies the marker's first slot, so the marker lane would
   // probe further and reach an empty slot.
@@ -495,11 +504,11 @@ TEST(FilterTest, bigintValuesUsingHashTableSimdRejectsEmptyMarker) {
       simd::toBitMask(
           collision.testValues(xsimd::batch<int64_t>(kEmptyMarker))),
       0);
-  for (int i = 0; i < mixed.size(); ++i) {
+  for (size_t i = 0; i < mixed.size(); ++i) {
     mixed[i] = i % 2 == 0 ? 1 : kEmptyMarker;
   }
   checkSimd(&collision, mixed.data(), verify(collision));
-  for (int i = 0; i < mixed.size(); ++i) {
+  for (size_t i = 0; i < mixed.size(); ++i) {
     mixed[i] = i % 2 == 0 ? kEmptyMarker - 8 : kEmptyMarker;
   }
   checkSimd(&collision, mixed.data(), verify(collision));
