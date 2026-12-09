@@ -382,6 +382,8 @@ TEST_F(RegexFunctionsTest, regexpReplaceBackslashEscapes) {
 }
 
 TEST_F(RegexFunctionsTest, regexpReplaceEscapedDollarLiterals) {
+  EXPECT_EQ(testRegexpReplace("abc", "([a-z]+)", R"(\1:$1)"), "1:abc");
+  EXPECT_EQ(testRegexpReplace("<word>", R"(\(?<word>)", "x"), "x");
   const std::string pattern = "(?<word>[a-z]+)";
   const std::vector<std::string> replacements = {
       R"(\$1)",
@@ -421,7 +423,8 @@ TEST_F(RegexFunctionsTest, regexpReplaceEscapedDollarLiterals) {
       convertOutput(expected, 1),
       testingRegexpReplaceConstantPattern(inputs, pattern, replacements));
   VELOX_ASSERT_THROW(
-      testRegexpReplace("abc", pattern, R"(\\${missing})"), "unknown group");
+      testRegexpReplace("abc", pattern, R"(\\${missing})"),
+      "Invalid replacement sequence: unknown group { missing }.");
 }
 
 TEST_F(RegexFunctionsTest, regexpReplacePosition) {

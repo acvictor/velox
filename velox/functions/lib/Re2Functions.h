@@ -402,37 +402,37 @@ regexpReplaceWithLambdaSignatures();
 /// https://archive.apache.org/dist/spark/docs/3.5.2/api/sql/index.html#regexp_replace
 FOLLY_ALWAYS_INLINE std::string prepareRegexpReplacePattern(
     const StringView& pattern) {
-  static const RE2 kRegex("[(][?]<([^>]*)>");
-
-  std::string newPattern = pattern.getString();
-  RE2::GlobalReplace(&newPattern, kRegex, R"((?P<\1>)");
-
+  const std::string_view input(pattern.data(), pattern.size());
+  std::string newPattern;
+  newPattern.reserve(input.size());
+  bool inCharacterClass = false;
+  bool quoted = false;
+  for (size_t i = 0; i < input.size(); ++i) {
+    if (input[i] == '\\' && i + 1 < input.size()) {
+      if (input[i + 1] == 'Q' && !quoted) {
+        quoted = true;
+      } else if (input[i + 1] == 'E') {
+        quoted = false;
+      }
+      newPattern.append(input.substr(i, 2));
+      ++i;
+      continue;
+    }
+    if (!quoted) {
+      if (input[i] == '[') {
+        inCharacterClass = true;
+      } else if (input[i] == ']') {
+        inCharacterClass = false;
+      } else if (!inCharacterClass && input.substr(i, 3) == "(?<") {
+        newPattern += "(?P<";
+        i += 2;
+        continue;
+      }
+    }
+    newPattern.push_back(input[i]);
+  }
   return newPattern;
 }
-
-/// Translate a java.util.regex-style replacement string into the equivalent
-/// RE2 replacement.
-///
-/// Both java.util.regex and RE2 treat '\\' as an escape introducer in the
-/// replacement, but they differ on what may follow:
-///   - '\\\\'      -> a single literal backslash (same in both).
-///   - '\\<digit>' -> back-reference (same in both, though Spark/Java also
-///                    accept the '$<digit>' form which the caller converts
-///                    separately).
-///   - '\\<other>' -> java.util.regex silently drops the backslash and keeps
-///                    the trailing character as a literal; RE2 rejects this
-///                    form. To bridge the two, we strip the backslash here.
-///
-/// The translation must consume the input in two-byte escape units. A regex
-/// pass cannot do this: given '\\\\X' (literal backslash followed by 'X'),
-/// the leftmost search for '\\<not-digit-not-backslash>' starts at offset 1,
-/// matches '\\X' and produces 'X', dropping the leading backslash that
-/// should have been kept. The implementation walks the string left to right
-/// and always advances past a recognized escape unit as a whole.
-///
-/// Defined in Re2Functions.cpp; called once per query during replacement
-/// preprocessing, not per row.
-std::string unescapeReplacement(const std::string& replacement);
 
 /// This function preprocesses an input replacement string to follow RE2
 /// syntax for java.util.regex used by Presto and Spark. The required
@@ -442,11 +442,9 @@ std::string unescapeReplacement(const std::string& replacement);
 /// 2. Group index capture in java.util.regex replacement is '$N', while in
 /// RE2 replacement it is '\N'. We convert unescaped references.
 /// 3. java.util.regex silently drops a backslash that is followed by any
-/// character other than another backslash or a digit; RE2 instead rejects
-/// such sequences. To match Spark/Presto semantics we strip the leading
-/// backslash before passing the replacement to RE2. The transformation is
-/// done by unescapeReplacement(); see that function for why it cannot be
-/// expressed as another regex pass.
+/// character, including a digit. Literal backslashes are re-escaped for RE2.
+/// Consume escape pairs in this same pass to distinguish escaped dollars
+/// from group references and literal digits from generated back-references.
 FOLLY_ALWAYS_INLINE std::string prepareRegexpReplaceReplacement(
     const RE2& re,
     const StringView& replacement) {
@@ -459,7 +457,11 @@ FOLLY_ALWAYS_INLINE std::string prepareRegexpReplaceReplacement(
   newReplacement.reserve(input.size());
   for (size_t i = 0; i < input.size(); ++i) {
     if (input[i] == '\\' && i + 1 < input.size()) {
-      newReplacement.append(input.substr(i, 2));
+      if (input[i + 1] == '\\') {
+        newReplacement += "\\\\";
+      } else {
+        newReplacement.push_back(input[i + 1]);
+      }
       ++i;
       continue;
     }
@@ -485,7 +487,7 @@ FOLLY_ALWAYS_INLINE std::string prepareRegexpReplaceReplacement(
     }
     newReplacement.push_back(input[i]);
   }
-  return unescapeReplacement(newReplacement);
+  return newReplacement;
 }
 
 } // namespace facebook::velox::functions

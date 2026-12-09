@@ -65,6 +65,19 @@ TEST_F(RegexpReplaceTest, noReplacement) {
 }
 
 TEST_F(RegexpReplaceTest, withReplacement) {
+  EXPECT_EQ(regexpReplace("abc", "(?<word>[a-z]+)", R"(\$1)"), "$1");
+  EXPECT_EQ(regexpReplace("abc", "(?<word>[a-z]+)", R"(\${word})"), "${word}");
+  EXPECT_EQ(
+      regexpReplace("abc", "(?<word>[a-z]+)", R"(\${missing})"), "${missing}");
+  EXPECT_EQ(regexpReplace("abc", "(?<word>[a-z]+)", R"(\\$1)"), R"(\abc)");
+  EXPECT_EQ(regexpReplace("abc", "(?<word>[a-z]+)", R"(\\\$1)"), R"(\$1)");
+  EXPECT_EQ(
+      regexpReplace("abc", "(?<word>[a-z]+)", R"(\$1:${word})"), "$1:abc");
+  EXPECT_EQ(regexpReplace("abc", "([a-z]+)", R"(\1:$1)"), "1:abc");
+  EXPECT_EQ(regexpReplace("<word>", R"(\(?<word>)", "x"), "x");
+  EXPECT_EQ(regexpReplace(R"(\abc)", R"(\\(?<word>[a-z]+))", "${word}"), "abc");
+  EXPECT_EQ(regexpReplace("<", "[(?<word>]", "x"), "x");
+  EXPECT_EQ(regexpReplace("(?<word>", R"(\Q(?<word>\E)", "x"), "x");
   EXPECT_EQ(regexpReplace("abcd", "cd", "ef"), "abef");
   EXPECT_EQ(regexpReplace("abc", "\\w", ""), "");
   EXPECT_EQ(regexpReplace("a12b34c5", "\\d", "."), "a..b..c.");
@@ -115,15 +128,6 @@ TEST_F(RegexpReplaceTest, withReplacement) {
   expected = makeFlatVector<std::string>(
       {"apple||", "|| banana", "oran||23 ...", "12 3|| ||||"});
   test::assertEqualVectors(expected, result);
-}
-
-TEST_F(RegexpReplaceTest, escapedDollarLiterals) {
-  EXPECT_EQ(regexpReplace("abc", "(?<word>[a-z]+)", R"(\$1)"), "$1");
-  EXPECT_EQ(
-      regexpReplace("abc", "(?<word>[a-z]+)", R"(\${missing})"), "${missing}");
-  EXPECT_EQ(regexpReplace("abc", "(?<word>[a-z]+)", R"(\\$1)"), R"(\abc)");
-  EXPECT_EQ(
-      regexpReplace("abc", "(?<word>[a-z]+)", R"(\$1:${word})"), "$1:abc");
 }
 
 TEST_F(RegexpReplaceTest, lambda) {
