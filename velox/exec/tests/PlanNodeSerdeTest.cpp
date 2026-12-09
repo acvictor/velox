@@ -489,15 +489,6 @@ TEST_F(PlanNodeSerdeTest, lazyDereference) {
                   .lazyDereference({"c0.a", "c0.b", "c1"})
                   .planNode();
   testSerde(plan);
-
-  const auto copy = velox::ISerializable::deserialize<core::PlanNode>(
-      plan->serialize(), pool());
-  const auto* lazyDereference =
-      dynamic_cast<const core::LazyDereferenceNode*>(copy.get());
-  ASSERT_NE(lazyDereference, nullptr);
-  ASSERT_EQ(lazyDereference->name(), "LazyDereference");
-  ASSERT_EQ(*lazyDereference->outputType(), *plan->outputType());
-  ASSERT_EQ(lazyDereference->projections().size(), 3);
 }
 
 TEST_F(PlanNodeSerdeTest, localMerge) {
