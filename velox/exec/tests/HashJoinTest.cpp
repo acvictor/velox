@@ -2271,6 +2271,81 @@ TEST_P(MultiThreadedHashJoinTest, nullAwareAntiJoinWithFilterEmptyBatch) {
       .run();
 }
 
+TEST_P(HashJoinTest, nullAwareAntiJoinWithSharedFilterInput) {
+  auto probe = makeRowVector(
+      {"t0"}, {makeNullableFlatVector<int32_t>({std::nullopt, 2, 3})});
+  auto build = makeRowVector(
+      {"u0", "u1"},
+      {makeNullableFlatVector<int32_t>({std::nullopt, 1}),
+       makeFlatVector<bool>({false, true})});
+
+  // The null-key build batch has one row. The subsequent full build batch
+  // must grow the input shared with the bare-column filter result.
+  HashJoinBuilder(*pool_, duckDbQueryRunner_, driverExecutor_.get())
+      .numDrivers(1)
+      .parallelizeJoinBuildRows(parallelBuildSideRowsEnabled_)
+      .probeKeys({"t0"})
+      .probeVectors({probe})
+      .buildKeys({"u0"})
+      .buildVectors({build})
+      .joinType(core::JoinType::kAnti)
+      .nullAware(true)
+      .joinFilter("u1")
+      .joinOutputLayout({"t0"})
+      .referenceQuery(
+          "SELECT t0 FROM t WHERE t0 NOT IN (SELECT u0 FROM u WHERE u1)")
+      .checkSpillStats(false)
+      .injectSpill(false)
+      .run();
+}
+
+TEST_P(HashJoinTest, nullAwareAntiJoinWithCachedFilterInput) {
+  auto probe = makeRowVector(
+      {"t0"},
+      {makeNullableFlatVector<int32_t>({std::nullopt, std::nullopt, 7})});
+
+  for (vector_size_t numRows : {2, 2048}) {
+    SCOPED_TRACE(numRows);
+    auto keys = makeFlatVector<int32_t>(numRows, [](auto row) { return row; });
+    if (numRows == 2) {
+      keys->setNull(0, true);
+    }
+    auto build = makeRowVector(
+        {"u0", "u1"},
+        {keys,
+         makeMapVector<int32_t, bool>(
+             numRows,
+             [](auto /*row*/) { return 100; },
+             [numRows](auto index) {
+               return index == numRows * 100 - 1 ? 1000 : index % 100;
+             },
+             [numRows](auto index) { return index == numRows * 100 - 1; })});
+
+    // element_at retains its map argument. Exercise a growing build batch and
+    // equally sized batches whose map contents differ.
+    auto planNodeIdGenerator = std::make_shared<core::PlanNodeIdGenerator>();
+    auto plan =
+        PlanBuilder(planNodeIdGenerator)
+            .values({probe})
+            .hashJoin(
+                {"t0"},
+                {"u0"},
+                PlanBuilder(planNodeIdGenerator).values({build}).planNode(),
+                "element_at(u1, cast(1000 as integer))",
+                {"t0"},
+                core::JoinType::kAnti,
+                true)
+            .planNode();
+
+    AssertQueryBuilder(plan)
+        .config(
+            core::QueryConfig::kParallelOutputJoinBuildRowsEnabled,
+            parallelBuildSideRowsEnabled_ ? "true" : "false")
+        .assertResults(
+            makeRowVector({makeFlatVector<int32_t>(std::vector<int32_t>{7})}));
+  }
+}
+
 TEST_P(HashJoinTest, bloomFilterLocalProbe) {
   struct TestCase {
     const char* name;

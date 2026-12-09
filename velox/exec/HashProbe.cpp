@@ -1569,6 +1569,19 @@ void HashProbe::applyFilterOnTableRowsForNullAwareJoin(
   char* data[kBatchSize];
 
   while (auto numBuildRows = iterator(data, kBatchSize)) {
+    // Release expression results before overwriting their input vectors.
+    filter_->clear();
+    if (filterTableResult_[0] &&
+        !BaseVector::isVectorWritable(filterTableResult_[0])) {
+      filterTableResult_[0].reset();
+    }
+    // Functions can retain input vectors even after expression caches clear.
+    // Replace shared children and reset data-dependent state on reused ones.
+    for (const auto& projection : filterTableProjections_) {
+      BaseVector::prepareForReuse(
+          filterTableInput_->childAt(projection.outputChannel), numBuildRows);
+    }
+
     // Extract build-side columns once per build batch.
     filterTableInput_->resize(numBuildRows);
     filterTableInputRows_.resizeFill(numBuildRows, true);
