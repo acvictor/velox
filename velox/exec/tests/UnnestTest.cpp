@@ -1181,6 +1181,20 @@ TEST_P(UnnestTest, outputSizeOverflow) {
             .copyResults(pool()),
         "Unnest output exceeds the maximum vector size with output splitting disabled");
   }
+
+  constexpr auto maxArraySize = std::numeric_limits<vector_size_t>::max();
+  arrays->elements() = makeConstant<int64_t>(1, maxArraySize);
+  arrays->setOffsetAndSize(0, 0, 1);
+  arrays->setOffsetAndSize(1, 0, maxArraySize);
+  auto plan = PlanBuilder()
+                  .values({input})
+                  .unnest({}, {"c0"})
+                  .limit(0, 10, false)
+                  .planNode();
+  AssertQueryBuilder(plan)
+      .config(core::QueryConfig::kUnnestSplitOutput, true)
+      .config(core::QueryConfig::kPreferredOutputBatchRows, 10)
+      .assertResults(makeRowVector({makeConstant<int64_t>(1, 10)}));
 }
 
 // Test that UnnestNode::splitOutput overrides query config.

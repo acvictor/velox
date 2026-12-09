@@ -218,7 +218,7 @@ Unnest::RowRange Unnest::extractRowRange(vector_size_t inputSize) const {
     const auto outputSize =
         static_cast<int64_t>(numInnerRows) + remainingInnerRows;
     if (outputSize > maxOutputSize_) {
-      VELOX_CHECK(
+      VELOX_USER_CHECK(
           splitOutput_,
           "Unnest output exceeds the maximum vector size with output splitting disabled");
       // A single row's output needs to be split into multiple batches.
