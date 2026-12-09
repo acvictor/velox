@@ -593,115 +593,37 @@ TEST_F(InPredicateTest, reusableResult) {
   assertEqualVectors(expected, actual);
 }
 
-TEST_F(InPredicateTest, doubleWithZero) {
-  // zero and negative zero, FloatingPointRange
-  auto input = makeRowVector({
-      makeNullableFlatVector<double>({0.0, -0.0}, DOUBLE()),
-  });
-  auto predicate = "c0 IN ( 0.0 )";
-  auto result = evaluate<SimpleVector<bool>>(predicate, input);
-  auto expected = makeNullableFlatVector<bool>({true, true});
-  assertEqualVectors(expected, result);
-
-  // zero and negative zero, BigintValuesUsingHashTable, 0 in valuesList
-  input = makeRowVector({
-      makeNullableFlatVector<double>({0.0, -0.0}, DOUBLE()),
-  });
-  predicate = "c0 IN ( 0.0, 1.2, 2.3 )";
-  result = evaluate<SimpleVector<bool>>(predicate, input);
-  expected = makeNullableFlatVector<bool>({true, true});
-  assertEqualVectors(expected, result);
-
-  // zero and negative zero, BigintValuesUsingHashTable, -0 in valuesList
-  input = makeRowVector({
-      makeNullableFlatVector<double>({0.0, -0.0}, DOUBLE()),
-  });
-  predicate = "c0 IN ( -0.0, 1.2, 2.3, null )";
-  result = evaluate<SimpleVector<bool>>(predicate, input);
-  expected = makeNullableFlatVector<bool>({true, true});
-  assertEqualVectors(expected, result);
-
-  // duplicate 0
-  input = makeRowVector({
-      makeNullableFlatVector<double>({0.0, -0.0}, DOUBLE()),
-  });
-  predicate = "c0 IN ( 0.0, 0.0, -0.0 )";
-  result = evaluate<SimpleVector<bool>>(predicate, input);
-  expected = makeNullableFlatVector<bool>({true, true});
-  assertEqualVectors(expected, result);
-
-  input = makeRowVector({
-      makeNullableFlatVector<double>({0.0, -0.0, 1.0, 2.0}, DOUBLE()),
-  });
-  predicate = "c0 IN ( 0.0 )";
-  result = evaluate<SimpleVector<bool>>(predicate, input);
-  expected = makeNullableFlatVector<bool>({true, true, false, false});
-  assertEqualVectors(expected, result);
-
-  input = makeRowVector({
-      makeNullableFlatVector<double>({0.0, -0.0, 1.0, 2.0}, DOUBLE()),
-  });
-  predicate = "c0 IN ( -0.0 )";
-  result = evaluate<SimpleVector<bool>>(predicate, input);
-  expected = makeNullableFlatVector<bool>({true, true, false, false});
-  assertEqualVectors(expected, result);
-}
-
-TEST_F(InPredicateTest, negativeZeroInList) {
-  auto realInput = makeRowVector({
-      makeFlatVector<float>({0.0f, -0.0f, 1.5f, 2.0f}),
-  });
-  auto doubleInput = makeRowVector({
-      makeFlatVector<double>({0.0, -0.0, 1.5, 2.0}),
-  });
-
-  // REAL, hash table filter.
-  {
-    auto result = evaluate<SimpleVector<bool>>(
-        makeInExpression(
-            "c0",
-            makeArrayVector<float>(
-                std::vector<std::vector<float>>{{-0.0f, 1.5f, 3.0f}}),
-            REAL()),
-        realInput);
-    assertEqualVectors(makeFlatVector<bool>({true, true, true, false}), result);
-  }
-
-  // REAL, single value filter.
-  {
-    auto result = evaluate<SimpleVector<bool>>(
-        makeInExpression(
-            "c0",
-            makeArrayVector<float>(std::vector<std::vector<float>>{{-0.0f}}),
-            REAL()),
-        realInput);
-    assertEqualVectors(
-        makeFlatVector<bool>({true, true, false, false}), result);
-  }
-
-  // DOUBLE, hash table filter.
-  {
-    auto result = evaluate<SimpleVector<bool>>(
-        makeInExpression(
-            "c0",
-            makeArrayVector<double>(
-                std::vector<std::vector<double>>{{-0.0, 1.5, 3.0}}),
-            DOUBLE()),
-        doubleInput);
-    assertEqualVectors(makeFlatVector<bool>({true, true, true, false}), result);
-  }
-
-  // DOUBLE, single value filter.
-  {
-    auto result = evaluate<SimpleVector<bool>>(
-        makeInExpression(
-            "c0",
-            makeArrayVector<double>(std::vector<std::vector<double>>{{-0.0}}),
-            DOUBLE()),
-        doubleInput);
-    assertEqualVectors(
-        makeFlatVector<bool>({true, true, false, false}), result);
-  }
+TEST_F(InPredicateTest, floatingPointWithZero) {
+  const auto test = [&]<typename T>() {
+    const auto type = CppToType<T>::create();
+    SCOPED_TRACE(type->toString());
+    auto input = makeRowVector({makeNullableFlatVector<T>(
+        {T{0}, -T{0.0}, T{1.5}, T{2}, std::nullopt})});
+    for (const T zero : {T{0}, -T{0.0}}) {
+      SCOPED_TRACE(std::signbit(zero));
+      for (const auto& values : std::vector<std::vector<std::optional<T>>>{
+               {zero},
+               {zero, T{1.5}, T{3}},
+               {zero, T{1.5}, T{3}, std::nullopt},
+               {zero, T{0}, -T{0.0}}}) {
+        SCOPED_TRACE(values.size());
+        auto result = evaluate<SimpleVector<bool>>(
+            makeInExpression("c0", getInList<T>(values, type), type), input);
+        const bool hasOtherValues = values.size() > 1 && values[1] == T{1.5};
+        const bool hasNull = values.back() == std::nullopt;
+        auto expected = makeNullableFlatVector<bool>(
+            {true,
+             true,
+             hasOtherValues ? std::optional<bool>{true}
+                            : std::optional<bool>{false},
+             hasNull ? std::nullopt : std::optional<bool>{false},
+             std::nullopt});
+        assertEqualVectors(expected, result);
+      }
+    }
+  };
+  test.operator()<float>();
+  test.operator()<double>();
 }
 
 TEST_F(InPredicateTest, double) {
