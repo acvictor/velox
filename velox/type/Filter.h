@@ -1291,10 +1291,9 @@ class BigintValuesUsingHashTable final : public Filter {
     auto data =
         simd::maskGather(allEmpty, ~outOfRange, hashTable_.data(), indices);
     // The lanes with kEmptyMarker missed, the lanes matching x hit and the
-    // other lanes must check next positions. The table does not contain
-    // kEmptyMarker, so lanes where x equals it miss without probing; otherwise
-    // they would match empty slots.
-    auto missedLanes = (data == allEmpty) | (x == allEmpty);
+    // other lanes must check next positions. The values do not contain
+    // kEmptyMarker, so matching an empty slot is always a miss.
+    auto missedLanes = data == allEmpty;
     auto result = (x == data) & ~missedLanes;
     auto resultBits = simd::toBitMask(result);
     auto missed = simd::toBitMask(missedLanes);
@@ -1316,6 +1315,9 @@ class BigintValuesUsingHashTable final : public Filter {
       // not empty) until finding hit or empty.
       int64_t index = indicesArray[lane];
       int64_t value = valuesArray[lane];
+      if (value == kEmptyMarker) {
+        continue;
+      }
       auto allValue = xsimd::broadcast<int64_t>(value);
       for (;;) {
         auto line = xsimd::load_unaligned(hashTable_.data() + index);

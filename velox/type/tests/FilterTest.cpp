@@ -452,68 +452,6 @@ TEST(FilterTest, negatedBigintRange) {
   EXPECT_TRUE(filter_with_null->testInt64Range(5, 15, true));
 }
 
-TEST(FilterTest, bigintValuesUsingHashTableSimdRejectsEmptyMarker) {
-  // The hash table marks empty slots with this value. Rows equal to it must
-  // not match an IN-list that does not contain it.
-  constexpr auto kEmptyMarker = static_cast<int64_t>(0xdeadbeefbadefeedULL);
-  auto verify = [](const Filter& filter) {
-    return [&filter](int64_t x) { return filter.testInt64(x); };
-  };
-
-  // kEmptyMarker is outside [min, max].
-  BigintValuesUsingHashTable small(1, 1'000, {1, 1'000}, false);
-  EXPECT_FALSE(small.testInt64(kEmptyMarker));
-  std::vector<int64_t> mixed(xsimd::batch<int64_t>::size);
-  for (size_t i = 0; i < mixed.size(); ++i) {
-    mixed[i] = i % 2 == 0 ? 1 : kEmptyMarker;
-  }
-  checkSimd(&small, mixed.data(), verify(small));
-
-  // kEmptyMarker is inside [min, max] but not in the list.
-  BigintValuesUsingHashTable wide(
-      kEmptyMarker - 1,
-      kEmptyMarker + 1,
-      {kEmptyMarker - 1, kEmptyMarker + 1},
-      false);
-  EXPECT_FALSE(wide.testInt64(kEmptyMarker));
-  EXPECT_EQ(
-      simd::toBitMask(wide.testValues(xsimd::batch<int64_t>(kEmptyMarker))), 0);
-  for (size_t i = 0; i < mixed.size(); ++i) {
-    mixed[i] = i % 2 == 0 ? kEmptyMarker + 1 : kEmptyMarker;
-  }
-  checkSimd(&wide, mixed.data(), verify(wide));
-
-  // NOT IN inverts the same lookup, so it must pass the marker.
-  NegatedBigintValuesUsingHashTable negated(
-      kEmptyMarker - 1,
-      kEmptyMarker + 1,
-      {kEmptyMarker - 1, kEmptyMarker + 1},
-      false);
-  EXPECT_TRUE(negated.testInt64(kEmptyMarker));
-  EXPECT_EQ(
-      simd::toBitMask(negated.testValues(xsimd::batch<int64_t>(kEmptyMarker))),
-      simd::allSetBitMask<int64_t>());
-  checkSimd(&negated, mixed.data(), verify(negated));
-
-  // A listed key occupies the marker's first slot, so the marker lane would
-  // probe further and reach an empty slot.
-  BigintValuesUsingHashTable collision(
-      kEmptyMarker - 8, 1, {kEmptyMarker - 8, 1}, false);
-  EXPECT_FALSE(collision.testInt64(kEmptyMarker));
-  EXPECT_EQ(
-      simd::toBitMask(
-          collision.testValues(xsimd::batch<int64_t>(kEmptyMarker))),
-      0);
-  for (size_t i = 0; i < mixed.size(); ++i) {
-    mixed[i] = i % 2 == 0 ? 1 : kEmptyMarker;
-  }
-  checkSimd(&collision, mixed.data(), verify(collision));
-  for (size_t i = 0; i < mixed.size(); ++i) {
-    mixed[i] = i % 2 == 0 ? kEmptyMarker - 8 : kEmptyMarker;
-  }
-  checkSimd(&collision, mixed.data(), verify(collision));
-}
-
 TEST(FilterTest, bigintValuesUsingHashTable) {
   auto filter = createBigintValues({1, 10, 100, 10'000}, false);
   ASSERT_TRUE(dynamic_cast<BigintValuesUsingHashTable*>(filter.get()));
@@ -639,7 +577,44 @@ void applySimdTestToVector(
   }
 }
 
+constexpr auto kEmptyMarker = static_cast<int64_t>(0xdeadbeefbadefeedULL);
+
+void checkEmptyMarkerSimd(const Filter& filter, int64_t matchingValue) {
+  const auto verify = [&](int64_t value) { return filter.testInt64(value); };
+  std::vector<int64_t> values(xsimd::batch<int64_t>::size, kEmptyMarker);
+  checkSimd(&filter, values.data(), verify);
+  for (size_t i = 0; i < values.size(); i += 2) {
+    values[i] = matchingValue;
+  }
+  checkSimd(&filter, values.data(), verify);
+}
+
 TEST(FilterTest, bigintValuesUsingHashTableSimd) {
+  {
+    SCOPED_TRACE("small: marker outside bounds");
+    BigintValuesUsingHashTable filter(1, 1'000, {1, 1'000}, false);
+    EXPECT_FALSE(filter.testInt64(kEmptyMarker));
+    checkEmptyMarkerSimd(filter, 1);
+  }
+  {
+    SCOPED_TRACE("wide: marker inside bounds");
+    BigintValuesUsingHashTable filter(
+        kEmptyMarker - 1,
+        kEmptyMarker + 1,
+        {kEmptyMarker - 1, kEmptyMarker + 1},
+        false);
+    EXPECT_FALSE(filter.testInt64(kEmptyMarker));
+    checkEmptyMarkerSimd(filter, kEmptyMarker + 1);
+  }
+  {
+    SCOPED_TRACE("collision: marker hashes to an occupied slot");
+    BigintValuesUsingHashTable filter(
+        kEmptyMarker - 8, 1, {kEmptyMarker - 8, 1}, false);
+    EXPECT_FALSE(filter.testInt64(kEmptyMarker));
+    checkEmptyMarkerSimd(filter, 1);
+    checkEmptyMarkerSimd(filter, kEmptyMarker - 8);
+  }
+
   std::vector<int64_t> numbers;
   // make a worst case filter where every item falls on the same slot.
   for (auto i = 0; i < 1000; ++i) {
@@ -681,6 +656,17 @@ TEST(FilterTest, bigintValuesUsingHashTableSimd) {
 }
 
 TEST(FilterTest, negatedBigintValuesUsingHashTableSimd) {
+  {
+    SCOPED_TRACE("negated: marker inside bounds");
+    NegatedBigintValuesUsingHashTable filter(
+        kEmptyMarker - 1,
+        kEmptyMarker + 1,
+        {kEmptyMarker - 1, kEmptyMarker + 1},
+        false);
+    EXPECT_TRUE(filter.testInt64(kEmptyMarker));
+    checkEmptyMarkerSimd(filter, kEmptyMarker + 1);
+  }
+
   std::vector<int64_t> numbers;
   // make a worst case filter where every item falls on the same slot.
   numbers.reserve(1000);
