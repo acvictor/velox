@@ -529,6 +529,9 @@ DEBUG_ONLY_TEST_F(MarkDistinctTest, recursiveSpill) {
             .config(core::QueryConfig::kMarkDistinctSpillEnabled, true)
             .config(core::QueryConfig::kMaxSpillLevel, maxSpillLevel - 1)
             .config(core::QueryConfig::kAggregationSpillEnabled, false)
+            // Keep input batches separate so input-only partitions can spill
+            // after getOutput() has populated the hash table.
+            .config(core::QueryConfig::kSpillWriteBufferSize, 0)
             .queryCtx(queryCtx)
             .plan(plan)
             .assertResults(duckDbSql);
