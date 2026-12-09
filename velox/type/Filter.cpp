@@ -2098,7 +2098,7 @@ std::unique_ptr<Filter> BigintValuesUsingHashTable::mergeWith(
 
         if (min <= max) {
           for (int64_t v : values_) {
-            if (range->testInt64(v)) {
+            if (v != kEmptyMarker && range->testInt64(v)) {
               valuesToKeep.emplace_back(v);
             }
           }
@@ -2106,6 +2106,10 @@ std::unique_ptr<Filter> BigintValuesUsingHashTable::mergeWith(
       }
 
       bool bothNullAllowed = nullAllowed_ && other->testNull();
+      std::sort(valuesToKeep.begin(), valuesToKeep.end());
+      valuesToKeep.erase(
+          std::unique(valuesToKeep.begin(), valuesToKeep.end()),
+          valuesToKeep.end());
       return createBigintValues(valuesToKeep, bothNullAllowed);
     }
     case FilterKind::kNegatedBigintRange:

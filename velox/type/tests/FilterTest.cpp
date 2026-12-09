@@ -2218,6 +2218,49 @@ TEST(FilterTest, mergeWithBigintMultiRange) {
   }
 }
 
+TEST(FilterTest, mergeHashTableWithMultiRangeDoesNotFillGaps) {
+  constexpr auto kEmptyMarker = static_cast<int64_t>(0xdeadbeefbadefeedULL);
+  for (int64_t base : {int64_t{0}, kEmptyMarker}) {
+    for (bool repeatedValue : {false, true}) {
+      for (bool nullAllowed : {false, true}) {
+        SCOPED_TRACE(
+            fmt::format(
+                "base: {}, repeatedValue: {}, nullAllowed: {}",
+                base,
+                repeatedValue,
+                nullAllowed));
+        std::vector<int64_t> values = {base, base + 2, base + 10'000};
+        if (repeatedValue) {
+          values.push_back(base + 2);
+        }
+        auto filter = createBigintValues(values, nullAllowed);
+        ASSERT_EQ(filter->kind(), FilterKind::kBigintValuesUsingHashTable);
+
+        std::vector<std::unique_ptr<BigintRange>> ranges;
+        ranges.push_back(std::make_unique<BigintRange>(base, base + 5, false));
+        ranges.push_back(
+            std::make_unique<BigintRange>(base + 100, base + 200, false));
+        BigintMultiRange multiRange(std::move(ranges), nullAllowed);
+
+        for (const auto& merged :
+             {filter->mergeWith(&multiRange),
+              multiRange.mergeWith(filter.get())}) {
+          EXPECT_EQ(merged->testNull(), nullAllowed);
+          for (int64_t offset = -1; offset <= 6; ++offset) {
+            const auto value = base + offset;
+            EXPECT_EQ(
+                merged->testInt64(value),
+                filter->testInt64(value) && multiRange.testInt64(value))
+                << value;
+          }
+          EXPECT_FALSE(merged->testInt64(base + 100));
+          EXPECT_FALSE(merged->testInt64(base + 10'000));
+        }
+      }
+    }
+  }
+}
+
 TEST(FilterTest, bitmaskMergeAtInt64Max) {
   const auto max = std::numeric_limits<int64_t>::max();
   auto bitmask = createBigintValues({max - 2, max}, true);
