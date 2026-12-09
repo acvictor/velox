@@ -140,6 +140,7 @@ void RowNumber::restoreNextSpillPartition() {
 
   auto it = spillInputPartitionSet_.begin();
   restoringPartitionId_ = it->first;
+  setSpillPartitionBits(&it->first);
   spillInputReader_ = it->second->createUnorderedReader(
       spillConfig_->readBufferSize, pool(), spillStats_.get());
 
@@ -148,8 +149,6 @@ void RowNumber::restoreNextSpillPartition() {
   if (hashTableIt != spillHashTablePartitionSet_.end()) {
     spillHashTableReader_ = hashTableIt->second->createUnorderedReader(
         spillConfig_->readBufferSize, pool(), spillStats_.get());
-
-    setSpillPartitionBits(&(it->first));
 
     RowVectorPtr data;
     while (spillHashTableReader_->nextBatch(data)) {

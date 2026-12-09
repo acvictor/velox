@@ -487,21 +487,31 @@ DEBUG_ONLY_TEST_F(RowNumberTest, spillOnlyDuringInputOrOutput) {
 }
 
 DEBUG_ONLY_TEST_F(RowNumberTest, recursiveSpill) {
-  std::vector<RowVectorPtr> vectors = createVectors(32, rowType_, fuzzerOpts_);
-  createDuckDbTable(vectors);
-
   struct {
     int32_t numSpills;
     int32_t maxSpillLevel;
+    bool inputOnlyPartitions{false};
 
     std::string debugString() const {
       return fmt::format(
-          "numSpills {}, maxSpillLevel {}", numSpills, maxSpillLevel);
+          "numSpills {}, maxSpillLevel {}, inputOnlyPartitions {}",
+          numSpills,
+          maxSpillLevel,
+          inputOnlyPartitions);
     }
-  } testSettings[] = {{2, 3}, {8, 4}, {8, 6}, {8, 0}};
+  } testSettings[] = {
+      {2, 3}, {8, 4}, {8, 6}, {8, 0}, {8, 1, true}, {8, 0, true}};
 
   for (const auto& testData : testSettings) {
     SCOPED_TRACE(testData.debugString());
+    auto vectors = createVectors(32, rowType_, fuzzerOpts_);
+    if (testData.inputOnlyPartitions) {
+      // Only one hash partition has table rows at the first spill.
+      for (auto i = 0; i < 4; ++i) {
+        vectors[i]->childAt(0) = makeConstant<int64_t>(0, vectors[i]->size());
+      }
+    }
+    createDuckDbTable(vectors);
     const auto maxSpillLevels = std::min(
         testData.maxSpillLevel == 0 ? 1 + SpillPartitionId::kMaxSpillLevel
                                     : testData.maxSpillLevel,
@@ -564,9 +574,13 @@ DEBUG_ONLY_TEST_F(RowNumberTest, recursiveSpill) {
     const auto planStats =
         PlanNodeStats::extract(task->taskStats(), rowNumberPlanNodeId);
     ASSERT_GT(planStats.spilledBytes, 0);
-    ASSERT_EQ(
-        planStats.spilledPartitions,
-        8 * 2 * std::min<uint32_t>(testData.numSpills, maxSpillLevels));
+    if (testData.inputOnlyPartitions) {
+      ASSERT_GT(planStats.spilledPartitions, 0);
+    } else {
+      ASSERT_EQ(
+          planStats.spilledPartitions,
+          8 * 2 * std::min<uint32_t>(testData.numSpills, maxSpillLevels));
+    }
     ASSERT_GT(planStats.spilledFiles, 0);
     ASSERT_GT(planStats.spilledRows, 0);
 

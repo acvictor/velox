@@ -139,6 +139,7 @@ void MarkDistinct::restoreNextSpillPartition() {
 
   auto it = spillInputPartitionSet_.begin();
   restoringPartitionId_ = it->first;
+  setSpillPartitionBits(&it->first);
 
   spillInputReader_ = it->second->createUnorderedReader(
       spillConfig_->readBufferSize, pool(), spillStats_.get());
@@ -147,8 +148,6 @@ void MarkDistinct::restoreNextSpillPartition() {
   if (hashTableIt != spillHashTablePartitionSet_.end()) {
     auto reader = hashTableIt->second->createUnorderedReader(
         spillConfig_->readBufferSize, pool(), spillStats_.get());
-
-    setSpillPartitionBits(&(it->first));
 
     auto* table = groupingSet_->table();
     const auto& hashers = table->hashers();

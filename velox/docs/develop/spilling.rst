@@ -422,15 +422,10 @@ level, *M* = 1*GB*, *N* = 3:
    * - 4
      - 12
      - 4 TB
-   * - 5
-     - 15
-     - 32 TB
-   * - 6
-     - 18
-     - 256 TB
-   * - 7
-     - 21
-     - 2 PB
+
+The table numbers spilling passes starting at one. The partition ID encoding
+uses zero-based levels 0 through 3, so at most four passes are supported.
+Available hash partition bits or the configured limit can reduce this maximum.
 
 For production deployments, we recommend setting a limit for the max spilling
 level using :doc:`max_spill_level <../configs>` configuration property.

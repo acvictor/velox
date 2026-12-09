@@ -578,8 +578,9 @@ Spilling
      - integer
      - 1
      - The maximum allowed spilling level with zero being the initial spilling level. Applies to hash join build
-       spilling which might use recursive spilling when the build table is very large. -1 means unlimited.
-       In this case an extremely large query might run out of spilling partition bits. The max spill level
+       spilling which might use recursive spilling when the build table is very large. -1 disables the
+       configured limit, but the partition ID encoding supports at most level 3 (four spilling passes).
+       Available hash partition bits may impose a lower limit. The max spill level
        can be used to prevent a query from using too much io and cpu resources.
    * - max_spill_run_rows
      - integer

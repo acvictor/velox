@@ -469,12 +469,17 @@ DEBUG_ONLY_TEST_F(MarkDistinctTest, recursiveSpill) {
   struct {
     int32_t numSpills;
     int32_t maxSpillLevel;
+    bool inputOnlyPartitions{false};
 
     std::string debugString() const {
       return fmt::format(
-          "numSpills {}, maxSpillLevel {}", numSpills, maxSpillLevel);
+          "numSpills {}, maxSpillLevel {}, inputOnlyPartitions {}",
+          numSpills,
+          maxSpillLevel,
+          inputOnlyPartitions);
     }
-  } testSettings[] = {{2, 3}, {8, 4}, {8, 6}, {8, 0}};
+  } testSettings[] = {
+      {2, 3}, {8, 4}, {8, 6}, {8, 0}, {8, 1, true}, {8, 0, true}};
 
   auto runShape = [&](const std::vector<RowVectorPtr>& vectors,
                       const core::PlanNodePtr& plan,
@@ -558,6 +563,15 @@ DEBUG_ONLY_TEST_F(MarkDistinctTest, recursiveSpill) {
     {
       SCOPED_TRACE("single-marker");
       auto vectors = createVectors(32, rowType_, fuzzerOpts_);
+      if (testData.inputOnlyPartitions) {
+        // Only one hash partition has table rows at the first spill.
+        for (auto i = 0; i < 4; ++i) {
+          for (auto channel = 0; channel < 2; ++channel) {
+            vectors[i]->childAt(channel) =
+                makeConstant<int64_t>(0, vectors[i]->size());
+          }
+        }
+      }
       auto plan = PlanBuilder()
                       .values(vectors)
                       .markDistinct("c1_distinct", {"c0", "c1"})
@@ -570,7 +584,7 @@ DEBUG_ONLY_TEST_F(MarkDistinctTest, recursiveSpill) {
           testData.numSpills,
           testData.maxSpillLevel);
     }
-    {
+    if (!testData.inputOnlyPartitions) {
       SCOPED_TRACE("multi-mask");
       auto vectors = createVectors(32, rowType_, fuzzerOpts_);
       auto [plan, sql] = makeMultiMaskCase(vectors);
