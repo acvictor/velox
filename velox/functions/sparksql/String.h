@@ -1272,7 +1272,11 @@ struct ConvFunction {
       uint64_t unsignedInput,
       bool isNegativeInput) {
     if (isNegativeInput) {
-      return (uint64_t)(-std::abs((int64_t)unsignedInput));
+      if (unsignedInput >
+          static_cast<uint64_t>(std::numeric_limits<int64_t>::max())) {
+        return kMaxUnsignedInt64_;
+      }
+      return uint64_t{0} - unsignedInput;
     }
     return unsignedInput;
   }

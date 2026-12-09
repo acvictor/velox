@@ -209,6 +209,10 @@ TEST_F(StringTest, conv) {
       conv("8000000000000000", 16, -2),
       "-1000000000000000000000000000000000000000000000000000000000000000");
   EXPECT_EQ(conv("-1", 10, 16), "FFFFFFFFFFFFFFFF");
+  EXPECT_EQ(conv("-9223372036854775807", 10, 16), "8000000000000001");
+  EXPECT_EQ(conv("-9223372036854775808", 10, 16), "FFFFFFFFFFFFFFFF");
+  EXPECT_EQ(conv("-9223372036854775809", 10, 16), "FFFFFFFFFFFFFFFF");
+  EXPECT_EQ(conv("9223372036854775808", 10, 16), "8000000000000000");
   EXPECT_EQ(conv("FFFFFFFFFFFFFFFF", 16, -10), "-1");
   EXPECT_EQ(conv("-FFFFFFFFFFFFFFFF", 16, -10), "-1");
   EXPECT_EQ(conv("-FFFFFFFFFFFFFFFF", 16, 10), "18446744073709551615");
@@ -254,41 +258,19 @@ TEST_F(StringTest, conv) {
   EXPECT_EQ(conv(" ", 10, 16), std::nullopt);
   EXPECT_EQ(conv("", std::nullopt, 16), std::nullopt);
   EXPECT_EQ(conv("", 10, std::nullopt), std::nullopt);
-}
-
-TEST_F(StringTest, convTargetBaseBounds) {
-  auto bases = makeFlatVector<int32_t>(
-      {std::numeric_limits<int32_t>::min(),
-       std::numeric_limits<int32_t>::min() + 1,
-       -37,
-       -36,
-       -2,
-       -1,
-       0,
-       1,
-       2,
-       36,
-       37,
-       std::numeric_limits<int32_t>::max()});
-  auto input = makeRowVector(
-      {makeConstant("10"_sv, bases->size()),
-       makeConstant<int32_t>(10, bases->size()),
-       bases});
-  auto expected = makeNullableFlatVector<StringView>(
-      {std::nullopt,
-       std::nullopt,
-       std::nullopt,
-       "A",
-       "1010",
-       std::nullopt,
-       std::nullopt,
-       std::nullopt,
-       "1010",
-       "A",
-       std::nullopt,
-       std::nullopt});
-  velox::test::assertEqualVectors(
-      expected, evaluate("conv(c0, c1, c2)", input));
+  EXPECT_EQ(conv("10", 10, std::numeric_limits<int32_t>::min()), std::nullopt);
+  EXPECT_EQ(
+      conv("10", 10, std::numeric_limits<int32_t>::min() + 1), std::nullopt);
+  EXPECT_EQ(conv("10", 10, -37), std::nullopt);
+  EXPECT_EQ(conv("10", 10, -36), "A");
+  EXPECT_EQ(conv("10", 10, -2), "1010");
+  EXPECT_EQ(conv("10", 10, -1), std::nullopt);
+  EXPECT_EQ(conv("10", 10, 0), std::nullopt);
+  EXPECT_EQ(conv("10", 10, 1), std::nullopt);
+  EXPECT_EQ(conv("10", 10, 2), "1010");
+  EXPECT_EQ(conv("10", 10, 36), "A");
+  EXPECT_EQ(conv("10", 10, 37), std::nullopt);
+  EXPECT_EQ(conv("10", 10, std::numeric_limits<int32_t>::max()), std::nullopt);
 }
 
 TEST_F(StringTest, convPowersOfBase) {
