@@ -17,6 +17,7 @@
 #include "velox/common/base/tests/GTestUtils.h"
 #include "velox/common/file/FileSystems.h"
 #include "velox/common/testutil/TempDirectoryPath.h"
+#include "velox/exec/HashPartitionFunction.h"
 #include "velox/exec/Operator.h"
 #include "velox/exec/PlanNodeStats.h"
 #include "velox/exec/Spill.h"
@@ -506,18 +507,35 @@ DEBUG_ONLY_TEST_F(RowNumberTest, recursiveSpill) {
     SCOPED_TRACE(testData.debugString());
     auto vectors = createVectors(32, rowType_, fuzzerOpts_);
     if (testData.inputOnlyPartitions) {
-      // Only one hash partition has table rows at the first spill.
+      // Restore an input-only partition before the one containing table rows.
+      auto keys = makeFlatVector<int64_t>(1024, [](auto row) { return row; });
+      auto input = makeRowVector({keys});
+      HashPartitionFunction hashFunction(
+          HashBitRange(48, 51), input->rowType(), {0});
+      std::vector<uint32_t> partitions;
+      hashFunction.partition(*input, partitions);
+      auto it = std::find(partitions.begin(), partitions.end(), 7);
+      ASSERT_NE(it, partitions.end());
+      const auto key = std::distance(partitions.begin(), it);
       for (auto i = 0; i < 4; ++i) {
-        vectors[i]->childAt(0) = makeConstant<int64_t>(0, vectors[i]->size());
+        vectors[i]->childAt(0) = makeConstant<int64_t>(key, vectors[i]->size());
       }
     }
     createDuckDbTable(vectors);
-    const auto maxSpillLevels = std::min(
+    const auto numAllowedSpillLevels = std::min(
         testData.maxSpillLevel == 0 ? 1 + SpillPartitionId::kMaxSpillLevel
                                     : testData.maxSpillLevel,
         1 + SpillPartitionId::kMaxSpillLevel);
     const auto spillDirectory = TempDirectoryPath::create();
     auto queryCtx = core::QueryCtx::create(executor_.get());
+
+    SCOPED_TESTVALUE_SET(
+        "facebook::velox::exec::SpillState::appendToPartition",
+        std::function<void(SpillState*)>([&](SpillState* state) {
+          for (const auto& id : state->spilledPartitionIdSet()) {
+            EXPECT_LT(id.spillLevel(), numAllowedSpillLevels);
+          }
+        }));
 
     std::atomic_int numSpills{0};
     std::atomic_int numInputs{0};
@@ -560,6 +578,8 @@ DEBUG_ONLY_TEST_F(RowNumberTest, recursiveSpill) {
             .spillDirectory(spillDirectory->getPath())
             .config(core::QueryConfig::kSpillEnabled, true)
             .config(core::QueryConfig::kRowNumberSpillEnabled, true)
+            .config(core::QueryConfig::kSpillStartPartitionBit, 48)
+            .config(core::QueryConfig::kSpillNumPartitionBits, 3)
             .config(
                 core::QueryConfig::kMaxSpillLevel, testData.maxSpillLevel - 1)
             .queryCtx(queryCtx)
@@ -579,14 +599,15 @@ DEBUG_ONLY_TEST_F(RowNumberTest, recursiveSpill) {
     } else {
       ASSERT_EQ(
           planStats.spilledPartitions,
-          8 * 2 * std::min<uint32_t>(testData.numSpills, maxSpillLevels));
+          8 * 2 *
+              std::min<uint32_t>(testData.numSpills, numAllowedSpillLevels));
     }
     ASSERT_GT(planStats.spilledFiles, 0);
     ASSERT_GT(planStats.spilledRows, 0);
 
     auto runTimeStats =
         task->taskStats().pipelineStats.back().operatorStats.at(1).runtimeStats;
-    if (testData.numSpills > maxSpillLevels) {
+    if (testData.numSpills > numAllowedSpillLevels) {
       ASSERT_GT(
           runTimeStats[std::string(Operator::kExceededMaxSpillLevel)].sum, 0);
     } else {

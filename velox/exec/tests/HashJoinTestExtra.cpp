@@ -7280,26 +7280,31 @@ TEST_P(MultiThreadedHashJoinTest, fullJoinWithFilters) {
   }
 }
 
-TEST_P(MultiThreadedHashJoinTest, noSpillLevelLimit) {
-  HashJoinBuilder(*pool_, duckDbQueryRunner_, driverExecutor_.get())
-      .numDrivers(numDrivers_)
-      .parallelizeJoinBuildRows(parallelBuildSideRowsEnabled_)
-      .keyTypes({INTEGER()})
-      .probeVectors(1600, 5)
-      .buildVectors(1500, 5)
-      .referenceQuery(
-          "SELECT t_k0, t_data, u_k0, u_data FROM t, u WHERE t.t_k0 = u.u_k0")
-      .maxSpillLevel(-1)
-      .config(core::QueryConfig::kSpillStartPartitionBit, "51")
-      .config(core::QueryConfig::kSpillNumPartitionBits, "3")
-      .checkSpillStats(false)
-      .verifier([&](const TaskPtr& task, bool hasSpill) {
-        if (!hasSpill) {
-          return;
-        }
-        ASSERT_EQ(maxHashBuildSpillLevel(*task), 3);
-      })
-      .run();
+TEST_P(MultiThreadedHashJoinTest, spillLevelEncodingLimit) {
+  for (const auto maxSpillLevel : {-1, 6}) {
+    SCOPED_TRACE(maxSpillLevel);
+    HashJoinBuilder(*pool_, duckDbQueryRunner_, driverExecutor_.get())
+        .numDrivers(numDrivers_)
+        .parallelizeJoinBuildRows(parallelBuildSideRowsEnabled_)
+        .keyTypes({INTEGER()})
+        .probeVectors(1600, 5)
+        .buildVectors(1500, 5)
+        .referenceQuery(
+            "SELECT t_k0, t_data, u_k0, u_data FROM t, u WHERE t.t_k0 = u.u_k0")
+        .maxSpillLevel(maxSpillLevel)
+        // Leave enough hash bits for levels beyond the partition ID encoding.
+        .config(core::QueryConfig::kSpillStartPartitionBit, "29")
+        .config(core::QueryConfig::kSpillNumPartitionBits, "3")
+        .checkSpillStats(false)
+        .verifier([&](const TaskPtr& task, bool hasSpill) {
+          if (!hasSpill) {
+            return;
+          }
+          ASSERT_EQ(
+              maxHashBuildSpillLevel(*task), SpillPartitionId::kMaxSpillLevel);
+        })
+        .run();
+  }
 }
 
 // Verify that dynamic filter pushed down is turned off for null-aware right

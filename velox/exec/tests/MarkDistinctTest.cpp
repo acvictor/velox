@@ -18,6 +18,7 @@
 
 #include "velox/common/base/tests/GTestUtils.h"
 #include "velox/common/file/FileSystems.h"
+#include "velox/exec/HashPartitionFunction.h"
 #include "velox/exec/PlanNodeStats.h"
 #include "velox/exec/Spill.h"
 #include "velox/exec/tests/utils/AssertQueryBuilder.h"
@@ -489,6 +490,18 @@ DEBUG_ONLY_TEST_F(MarkDistinctTest, recursiveSpill) {
     createDuckDbTable(vectors);
     const auto spillDirectory = exec::test::TempDirectoryPath::create();
     auto queryCtx = core::QueryCtx::create(executor_.get());
+    const auto numAllowedSpillLevels = std::min(
+        maxSpillLevel == 0 ? 1 + SpillPartitionId::kMaxSpillLevel
+                           : maxSpillLevel,
+        1 + SpillPartitionId::kMaxSpillLevel);
+
+    SCOPED_TESTVALUE_SET(
+        "facebook::velox::exec::SpillState::appendToPartition",
+        std::function<void(exec::SpillState*)>([&](exec::SpillState* state) {
+          for (const auto& id : state->spilledPartitionIdSet()) {
+            EXPECT_LT(id.spillLevel(), numAllowedSpillLevels);
+          }
+        }));
 
     std::atomic_int numSpills{0};
     std::atomic_int numInputs{0};
@@ -528,6 +541,8 @@ DEBUG_ONLY_TEST_F(MarkDistinctTest, recursiveSpill) {
             .config(core::QueryConfig::kSpillEnabled, true)
             .config(core::QueryConfig::kMarkDistinctSpillEnabled, true)
             .config(core::QueryConfig::kMaxSpillLevel, maxSpillLevel - 1)
+            .config(core::QueryConfig::kSpillStartPartitionBit, 48)
+            .config(core::QueryConfig::kSpillNumPartitionBits, 3)
             .config(core::QueryConfig::kAggregationSpillEnabled, false)
             // Keep input batches separate so input-only partitions can spill
             // after getOutput() has populated the hash table.
@@ -545,11 +560,7 @@ DEBUG_ONLY_TEST_F(MarkDistinctTest, recursiveSpill) {
 
     auto runTimeStats =
         task->taskStats().pipelineStats.back().operatorStats.at(1).runtimeStats;
-    const auto maxSpillLevels = std::min(
-        maxSpillLevel == 0 ? 1 + SpillPartitionId::kMaxSpillLevel
-                           : maxSpillLevel,
-        1 + SpillPartitionId::kMaxSpillLevel);
-    if (targetNumSpills > maxSpillLevels) {
+    if (targetNumSpills > numAllowedSpillLevels) {
       ASSERT_GT(
           runTimeStats[std::string(Operator::kExceededMaxSpillLevel)].sum, 0);
     } else {
@@ -567,11 +578,20 @@ DEBUG_ONLY_TEST_F(MarkDistinctTest, recursiveSpill) {
       SCOPED_TRACE("single-marker");
       auto vectors = createVectors(32, rowType_, fuzzerOpts_);
       if (testData.inputOnlyPartitions) {
-        // Only one hash partition has table rows at the first spill.
+        // Restore an input-only partition before the one containing table rows.
+        auto keys = makeFlatVector<int64_t>(1024, [](auto row) { return row; });
+        auto input = makeRowVector({keys, keys});
+        exec::HashPartitionFunction hashFunction(
+            exec::HashBitRange(48, 51), input->rowType(), {0, 1});
+        std::vector<uint32_t> partitions;
+        hashFunction.partition(*input, partitions);
+        auto it = std::find(partitions.begin(), partitions.end(), 7);
+        ASSERT_NE(it, partitions.end());
+        const auto key = std::distance(partitions.begin(), it);
         for (auto i = 0; i < 4; ++i) {
           for (auto channel = 0; channel < 2; ++channel) {
             vectors[i]->childAt(channel) =
-                makeConstant<int64_t>(0, vectors[i]->size());
+                makeConstant<int64_t>(key, vectors[i]->size());
           }
         }
       }

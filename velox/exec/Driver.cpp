@@ -23,6 +23,7 @@
 #include "velox/common/process/TraceContext.h"
 #include "velox/exec/Operator.h"
 #include "velox/exec/OperatorType.h"
+#include "velox/exec/Spill.h"
 #include "velox/exec/Task.h"
 #include "velox/vector/LazyVector.h"
 
@@ -204,6 +205,10 @@ std::optional<common::SpillConfig> DriverCtx::makeSpillConfig(
     }
   }
 
+  const auto maxSpillLevel = queryConfig.maxSpillLevel() == -1
+      ? static_cast<int32_t>(SpillPartitionId::kMaxSpillLevel)
+      : std::min<int32_t>(
+            queryConfig.maxSpillLevel(), SpillPartitionId::kMaxSpillLevel);
   return common::SpillConfig(
       std::move(getSpillDirPathCb),
       std::move(updateAndCheckSpillLimitCb),
@@ -216,7 +221,7 @@ std::optional<common::SpillConfig> DriverCtx::makeSpillConfig(
       queryConfig.spillableReservationGrowthPct(),
       queryConfig.spillStartPartitionBit(),
       queryConfig.spillNumPartitionBits(),
-      queryConfig.maxSpillLevel(),
+      maxSpillLevel,
       queryConfig.maxSpillRunRows(),
       queryConfig.writerFlushThresholdBytes(),
       queryConfig.spillCompressionKind(),

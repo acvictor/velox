@@ -141,11 +141,10 @@ struct SpillConfig {
   /// RowNumber with 'startPartitionBit'.
   uint8_t numPartitionBits;
 
-  /// The max allowed spilling level with zero being the initial spilling
-  /// level. This only applies for hash build spilling which needs recursive
-  /// spilling when the build table is too big. If it is set to -1, then there
-  /// is no limit and then some extreme large query might run out of spilling
-  /// partition bits at the end.
+  /// The max allowed spilling level with zero being the initial spilling level.
+  /// Applies to operators that recursively spill. DriverCtx caps this value at
+  /// the maximum level supported by partition ID encoding, including when the
+  /// query config is -1. Available hash bits can impose a lower limit.
   int32_t maxSpillLevel;
 
   /// The max row numbers to fill and spill for each spill run. This is used to

@@ -785,7 +785,8 @@ class QueryConfig {
       "max_spill_level",
       int32_t,
       1,
-      "Maximum allowed spilling level. -1 means no limit.")
+      "Maximum allowed spilling level. -1 disables the configured limit. "
+      "Partition ID encoding and available hash bits still limit recursion.")
 
   /// The max allowed spill file size. If it is zero, then there is no limit.
   VELOX_QUERY_CONFIG(
