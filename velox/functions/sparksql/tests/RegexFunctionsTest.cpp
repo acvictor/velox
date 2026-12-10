@@ -333,12 +333,12 @@ TEST_F(RegexFunctionsTest, regexpReplaceWithEmptyString) {
 }
 
 // Verifies the handling of backslash escapes in regexp_replace's replacement
-// argument. Three families are covered in a single table:
+// argument. Two families are covered in a single table:
 //   1. Two-byte literal '\\X' (e.g. '\\n', '\\b', '\\f', '\\r', '\\t') is
 //      preserved verbatim, so a matched control byte is rewritten to a
 //      literal backslash plus letter. Inputs include a multibyte UTF-8
 //      character to confirm surrounding bytes do not affect the result.
-//   2. Replacement of the form '\\X' where X is neither a digit nor '\\'
+//   2. Replacement of the form '\\X' where X is not '\\'
 //      drops the leading backslash and produces literal X, matching
 //      java.util.regex semantics (e.g. '\\{' -> '{', '\\$' -> '$').
 //
@@ -777,6 +777,13 @@ TEST_F(RegexFunctionsTest, regexpInstrDynamicPattern) {
   auto result =
       evaluate("regexp_instr(c0, c1)", makeRowVector({strings, patterns}));
   auto expected = makeFlatVector<int32_t>({7, 4, 0, 5});
+  velox::test::assertEqualVectors(expected, result);
+
+  strings = makeFlatVector({"P<"_sv, "\\a"_sv, "(?<word>"_sv});
+  patterns = makeFlatVector(
+      {"[(?<word>]"_sv, R"(\Q\\E(?<g>a))"_sv, R"(\Q(?<word>\E)"_sv});
+  result = evaluate("regexp_instr(c0, c1)", makeRowVector({strings, patterns}));
+  expected = makeFlatVector<int32_t>({2, 1, 1});
   velox::test::assertEqualVectors(expected, result);
 }
 

@@ -400,39 +400,7 @@ regexpReplaceWithLambdaSignatures();
 /// Presto https://prestodb.io/docs/current/functions/regexp.html
 /// Spark
 /// https://archive.apache.org/dist/spark/docs/3.5.2/api/sql/index.html#regexp_replace
-FOLLY_ALWAYS_INLINE std::string prepareRegexpReplacePattern(
-    const StringView& pattern) {
-  const std::string_view input(pattern.data(), pattern.size());
-  std::string newPattern;
-  newPattern.reserve(input.size());
-  bool inCharacterClass = false;
-  bool quoted = false;
-  for (size_t i = 0; i < input.size(); ++i) {
-    if (input[i] == '\\' && i + 1 < input.size()) {
-      if (input[i + 1] == 'Q' && !quoted) {
-        quoted = true;
-      } else if (input[i + 1] == 'E') {
-        quoted = false;
-      }
-      newPattern.append(input.substr(i, 2));
-      ++i;
-      continue;
-    }
-    if (!quoted) {
-      if (input[i] == '[') {
-        inCharacterClass = true;
-      } else if (input[i] == ']') {
-        inCharacterClass = false;
-      } else if (!inCharacterClass && input.substr(i, 3) == "(?<") {
-        newPattern += "(?P<";
-        i += 2;
-        continue;
-      }
-    }
-    newPattern.push_back(input[i]);
-  }
-  return newPattern;
-}
+std::string prepareRegexpReplacePattern(const StringView& pattern);
 
 /// This function preprocesses an input replacement string to follow RE2
 /// syntax for java.util.regex used by Presto and Spark. The required
@@ -445,50 +413,9 @@ FOLLY_ALWAYS_INLINE std::string prepareRegexpReplacePattern(
 /// character, including a digit. Literal backslashes are re-escaped for RE2.
 /// Consume escape pairs in this same pass to distinguish escaped dollars
 /// from group references and literal digits from generated back-references.
-FOLLY_ALWAYS_INLINE std::string prepareRegexpReplaceReplacement(
+std::string prepareRegexpReplaceReplacement(
     const RE2& re,
-    const StringView& replacement) {
-  if (replacement.size() == 0) {
-    return std::string{};
-  }
-
-  const std::string_view input(replacement.data(), replacement.size());
-  std::string newReplacement;
-  newReplacement.reserve(input.size());
-  for (size_t i = 0; i < input.size(); ++i) {
-    if (input[i] == '\\' && i + 1 < input.size()) {
-      if (input[i + 1] == '\\') {
-        newReplacement += "\\\\";
-      } else {
-        newReplacement.push_back(input[i + 1]);
-      }
-      ++i;
-      continue;
-    }
-    if (input[i] == '$' && i + 1 < input.size()) {
-      if (input[i + 1] >= '0' && input[i + 1] <= '9') {
-        newReplacement.push_back('\\');
-        continue;
-      }
-      if (input[i + 1] == '{') {
-        const auto end = input.find('}', i + 2);
-        if (end != std::string_view::npos) {
-          const auto name = std::string(input.substr(i + 2, end - i - 2));
-          const auto group = re.NamedCapturingGroups().find(name);
-          if (group == re.NamedCapturingGroups().end()) {
-            VELOX_USER_FAIL(
-                "Invalid replacement sequence: unknown group {{ {} }}.", name);
-          }
-          newReplacement += fmt::format("\\{}", group->second);
-          i = end;
-          continue;
-        }
-      }
-    }
-    newReplacement.push_back(input[i]);
-  }
-  return newReplacement;
-}
+    const StringView& replacement);
 
 } // namespace facebook::velox::functions
 
