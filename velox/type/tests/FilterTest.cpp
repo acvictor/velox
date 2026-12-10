@@ -583,10 +583,13 @@ void checkEmptyMarkerSimd(const Filter& filter, int64_t matchingValue) {
   const auto verify = [&](int64_t value) { return filter.testInt64(value); };
   std::vector<int64_t> values(xsimd::batch<int64_t>::size, kEmptyMarker);
   checkSimd(&filter, values.data(), verify);
-  for (size_t i = 0; i < values.size(); i += 2) {
-    values[i] = matchingValue;
+  for (size_t firstMatchingLane : {0, 1}) {
+    std::fill(values.begin(), values.end(), kEmptyMarker);
+    for (size_t i = firstMatchingLane; i < values.size(); i += 2) {
+      values[i] = matchingValue;
+    }
+    checkSimd(&filter, values.data(), verify);
   }
-  checkSimd(&filter, values.data(), verify);
 }
 
 TEST(FilterTest, bigintValuesUsingHashTableSimd) {
@@ -609,9 +612,13 @@ TEST(FilterTest, bigintValuesUsingHashTableSimd) {
   {
     SCOPED_TRACE("collision: marker hashes to an occupied slot");
     BigintValuesUsingHashTable filter(
-        kEmptyMarker - 8, 1, {kEmptyMarker - 8, 1}, false);
+        kEmptyMarker - 8,
+        kEmptyMarker + 8,
+        {kEmptyMarker - 8, kEmptyMarker + 8},
+        false);
     EXPECT_FALSE(filter.testInt64(kEmptyMarker));
-    checkEmptyMarkerSimd(filter, 1);
+    // Both values hash to the same slot, so the second needs probing.
+    checkEmptyMarkerSimd(filter, kEmptyMarker + 8);
     checkEmptyMarkerSimd(filter, kEmptyMarker - 8);
   }
 
@@ -665,6 +672,16 @@ TEST(FilterTest, negatedBigintValuesUsingHashTableSimd) {
         false);
     EXPECT_TRUE(filter.testInt64(kEmptyMarker));
     checkEmptyMarkerSimd(filter, kEmptyMarker + 1);
+  }
+  {
+    SCOPED_TRACE("negated: marker before a lane that needs probing");
+    NegatedBigintValuesUsingHashTable filter(
+        kEmptyMarker - 8,
+        kEmptyMarker + 8,
+        {kEmptyMarker - 8, kEmptyMarker + 8},
+        false);
+    EXPECT_TRUE(filter.testInt64(kEmptyMarker));
+    checkEmptyMarkerSimd(filter, kEmptyMarker + 8);
   }
 
   std::vector<int64_t> numbers;
