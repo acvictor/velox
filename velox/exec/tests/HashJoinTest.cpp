@@ -2301,14 +2301,13 @@ TEST_P(HashJoinTest, nullAwareAntiJoinWithSharedFilterInput) {
 
 TEST_P(HashJoinTest, nullAwareAntiJoinWithCachedFilterInput) {
   auto probe = makeRowVector(
-      {"t0"},
-      {makeNullableFlatVector<int32_t>({std::nullopt, std::nullopt, 7})});
+      {"t0"}, {makeNullableFlatVector<int32_t>({std::nullopt, -1, -2})});
 
   for (vector_size_t numRows : {2, 2048}) {
     SCOPED_TRACE(numRows);
     auto keys = makeFlatVector<int32_t>(numRows, [](auto row) { return row; });
-    if (numRows == 2) {
-      keys->setNull(0, true);
+    for (vector_size_t row = 0; row < numRows / 2; ++row) {
+      keys->setNull(row, true);
     }
     auto build = makeRowVector(
         {"u0", "u1"},
@@ -2321,8 +2320,9 @@ TEST_P(HashJoinTest, nullAwareAntiJoinWithCachedFilterInput) {
              },
              [numRows](auto index) { return index == numRows * 100 - 1; })});
 
-    // element_at retains its map argument. Exercise a growing build batch and
-    // equally sized batches whose map contents differ.
+    // Both non-null probe keys are unmatched. Their null-key build scan primes
+    // element_at's map cache before the null probe scans all build rows. The
+    // small case grows the batch; the large case reuses equally sized batches.
     auto planNodeIdGenerator = std::make_shared<core::PlanNodeIdGenerator>();
     auto plan =
         PlanBuilder(planNodeIdGenerator)
@@ -2341,8 +2341,8 @@ TEST_P(HashJoinTest, nullAwareAntiJoinWithCachedFilterInput) {
         .config(
             core::QueryConfig::kParallelOutputJoinBuildRowsEnabled,
             parallelBuildSideRowsEnabled_ ? "true" : "false")
-        .assertResults(
-            makeRowVector({makeFlatVector<int32_t>(std::vector<int32_t>{7})}));
+        .assertResults(makeRowVector(
+            {makeFlatVector<int32_t>(std::vector<int32_t>{-1, -2})}));
   }
 }
 
