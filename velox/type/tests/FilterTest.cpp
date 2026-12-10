@@ -1647,6 +1647,32 @@ TEST(FilterTest, multiRangeWithNaNs) {
 }
 
 TEST(FilterTest, createBigintValues) {
+  for (const int64_t base :
+       {int64_t{0},
+        static_cast<int64_t>(0xdeadbeefbadefeedULL),
+        std::numeric_limits<int64_t>::min(),
+        std::numeric_limits<int64_t>::max() - 2}) {
+    for (const auto& values : std::vector<std::vector<int64_t>>{
+             {base, base + 2, base + 2}, {base + 2, base, base + 2}}) {
+      for (bool nullAllowed : {false, true}) {
+        for (bool negated : {false, true}) {
+          SCOPED_TRACE(
+              fmt::format(
+                  "base: {}, nullAllowed: {}, negated: {}",
+                  base,
+                  nullAllowed,
+                  negated));
+          auto filter = negated ? createNegatedBigintValues(values, nullAllowed)
+                                : createBigintValues(values, nullAllowed);
+          EXPECT_EQ(filter->testNull(), nullAllowed);
+          EXPECT_EQ(filter->testInt64(base), !negated);
+          EXPECT_EQ(filter->testInt64(base + 1), negated);
+          EXPECT_EQ(filter->testInt64(base + 2), !negated);
+        }
+      }
+    }
+  }
+
   // Small number of values from a very large range.
   {
     std::vector<int64_t> values = {

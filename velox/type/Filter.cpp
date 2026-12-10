@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+#include <folly/container/F14Set.h>
 #include <algorithm>
 #include <limits>
 #include <memory>
@@ -1105,10 +1106,16 @@ std::unique_ptr<Filter> createBigintValuesFilter(
   if (LIKELY(!overflow)) {
     // all accepted/rejected values form one contiguous block
     if (static_cast<uint64_t>(range) + 1 == values.size()) {
-      if (negated) {
-        return std::make_unique<NegatedBigintRange>(min, max, nullAllowed);
+      const bool allDistinct = std::is_sorted(values.begin(), values.end())
+          ? std::adjacent_find(values.begin(), values.end()) == values.end()
+          : folly::F14FastSet<int64_t>(values.begin(), values.end()).size() ==
+              values.size();
+      if (allDistinct) {
+        if (negated) {
+          return std::make_unique<NegatedBigintRange>(min, max, nullAllowed);
+        }
+        return std::make_unique<BigintRange>(min, max, nullAllowed);
       }
-      return std::make_unique<BigintRange>(min, max, nullAllowed);
     }
 
     if (range < 32 * 64 || range < values.size() * 4 * 64) {
@@ -2106,10 +2113,6 @@ std::unique_ptr<Filter> BigintValuesUsingHashTable::mergeWith(
       }
 
       bool bothNullAllowed = nullAllowed_ && other->testNull();
-      std::sort(valuesToKeep.begin(), valuesToKeep.end());
-      valuesToKeep.erase(
-          std::unique(valuesToKeep.begin(), valuesToKeep.end()),
-          valuesToKeep.end());
       return createBigintValues(valuesToKeep, bothNullAllowed);
     }
     case FilterKind::kNegatedBigintRange:
