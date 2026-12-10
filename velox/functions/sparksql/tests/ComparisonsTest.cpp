@@ -15,7 +15,6 @@
  */
 
 #include "velox/common/base/tests/GTestUtils.h"
-#include "velox/functions/lib/SIMDComparisonUtil.h"
 #include "velox/functions/sparksql/tests/SparkFunctionBaseTest.h"
 
 #include <velox/vector/SimpleVector.h>
@@ -601,13 +600,11 @@ TEST_F(ComparisonsTest, sparseComparisonWords) {
         makeFlatVector<bool>(size, [&](auto /*row*/) { return initialValue; });
     const auto actual =
         evaluate<FlatVector<bool>>("lessthan(c0, c1)", input, rows, result);
-    for (vector_size_t row = 0; row < size; ++row) {
-      EXPECT_EQ(
-          actual->valueAt(row),
-          rows.isValid(row) ? left->valueAt(row) < right->valueAt(row)
-                            : initialValue)
-          << row;
-    }
+    const auto expected = makeFlatVector<bool>(size, [&](auto row) {
+      return rows.isValid(row) ? left->valueAt(row) < right->valueAt(row)
+                               : initialValue;
+    });
+    velox::test::assertEqualVectors(expected, actual);
   }
 }
 
