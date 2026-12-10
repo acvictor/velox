@@ -282,11 +282,12 @@ TEST_F(SumTest, sumDecimalOverflow) {
 }
 
 TEST_F(SumTest, sumDecimalConstantIntermediate) {
+  const auto rawInputType = DECIMAL(10, 2);
   const auto decimalType = DECIMAL(38, 2);
   auto partial = AssertQueryBuilder(
                      PlanBuilder()
-                         .values({makeRowVector({makeFlatVector<int64_t>(
-                             {2, 4}, DECIMAL(10, 2))})})
+                         .values({makeRowVector(
+                             {makeFlatVector<int64_t>({2, 4}, rawInputType)})})
                          .partialAggregation({}, {"sum(c0)"})
                          .planNode())
                      .copyResults(pool());
@@ -306,7 +307,7 @@ TEST_F(SumTest, sumDecimalConstantIntermediate) {
     AssertQueryBuilder(
         PlanBuilder()
             .values({input})
-            .finalAggregation({"c0"}, {"sum(c1)"}, {{decimalType}})
+            .finalAggregation({"c0"}, {"sum(c1)"}, {{rawInputType}})
             .planNode())
         .assertResults(makeRowVector(
             {makeFlatVector<int32_t>({0, 1}),
@@ -318,7 +319,7 @@ TEST_F(SumTest, sumDecimalConstantIntermediate) {
     AssertQueryBuilder(
         PlanBuilder()
             .values({input})
-            .finalAggregation({}, {"sum(c1)"}, {{decimalType}})
+            .finalAggregation({}, {"sum(c1)"}, {{rawInputType}})
             .planNode())
         .assertResults(makeRowVector({makeFlatVector<int128_t>(
             std::vector<int128_t>{withNulls ? 12 : 24}, decimalType)}));
