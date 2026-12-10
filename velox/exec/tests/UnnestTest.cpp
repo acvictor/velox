@@ -1182,6 +1182,7 @@ TEST_P(UnnestTest, outputSizeOverflow) {
         "Unnest output exceeds the maximum vector size with output splitting disabled");
   }
 
+  // With output splitting enabled, large arrays are emitted in bounded batches.
   constexpr auto maxArraySize = std::numeric_limits<vector_size_t>::max();
   arrays->elements() = makeConstant<int64_t>(1, maxArraySize);
   arrays->setOffsetAndSize(0, 0, 1);
