@@ -1441,6 +1441,68 @@ TEST_F(VectorHasherTest, lookupValueIdsDictionaryWithLargerBase) {
   EXPECT_EQ(result[6], 6);
 }
 
+TEST_F(VectorHasherTest, nullableLookupWithMultiplier) {
+  auto build = makeFlatVector<int16_t>({42, -7, 100});
+  auto base = makeNullableFlatVector<int16_t>({std::nullopt, 100, 999, 42, -7});
+  auto dictionary =
+      wrapInDictionary(makeIndices({3, 0, 4, 2, 1, 3, 4, 1}), base);
+  auto flat = makeNullableFlatVector<int16_t>(
+      {42, std::nullopt, -7, 999, 100, 42, -7, 100});
+  const std::vector<std::optional<uint64_t>> expectedIds{
+      1, 0, 2, std::nullopt, 3, 1, 2, 3};
+
+  for (const auto& probe : {VectorPtr(flat), dictionary}) {
+    for (const uint64_t multiplier : {1, 5}) {
+      for (const bool sparse : {false, true}) {
+        SCOPED_TRACE(
+            testing::Message()
+            << "encoding=" << probe->encoding() << " multiplier=" << multiplier
+            << " sparse=" << sparse);
+        auto hasher = VectorHasher::create(SMALLINT(), 0);
+        SelectivityVector buildRows(build->size());
+        auto buildIds = makeZeroHashes(build->size());
+        hasher->decode(*build, buildRows);
+        ASSERT_FALSE(hasher->computeValueIds(buildRows, buildIds));
+        hasher->enableValueIds(multiplier, 0);
+
+        // Dense and sparse selections exercise both dictionary lookup paths.
+        SelectivityVector rows(probe->size());
+        rows.setValid(5, false);
+        if (sparse) {
+          rows.clearAll();
+          for (const auto row : {0, 1, 3, 6}) {
+            rows.setValid(row, true);
+          }
+        }
+        rows.updateBounds();
+        const auto selectedRows = rows;
+        constexpr uint64_t kInitialHash = 37;
+        auto hashes = makeZeroHashes(probe->size());
+        std::fill(hashes.begin(), hashes.end(), kInitialHash);
+        VectorHasher::ScratchMemory scratch;
+        VLOG(1) << "Checking nullable value IDs with multiplier " << multiplier;
+        hasher->lookupValueIds(*probe, rows, scratch, hashes);
+
+        for (vector_size_t row = 0; row < probe->size(); ++row) {
+          SCOPED_TRACE(row);
+          if (!selectedRows.isValid(row)) {
+            EXPECT_FALSE(rows.isValid(row));
+            EXPECT_EQ(hashes[row], kInitialHash);
+          } else if (!expectedIds[row].has_value()) {
+            EXPECT_FALSE(rows.isValid(row));
+          } else {
+            EXPECT_TRUE(rows.isValid(row));
+            EXPECT_EQ(
+                hashes[row],
+                (multiplier == 1 ? 0 : kInitialHash) +
+                    multiplier * expectedIds[row].value());
+          }
+        }
+      }
+    }
+  }
+}
+
 TEST_F(VectorHasherTest, typeMismatch) {
   auto hasher = VectorHasher::create(BIGINT(), 0);
 
