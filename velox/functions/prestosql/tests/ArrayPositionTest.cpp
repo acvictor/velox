@@ -471,6 +471,35 @@ TEST_F(ArrayPositionTest, boolean) {
        std::nullopt});
 }
 
+TEST_F(ArrayPositionTest, booleanFirstMatchAcrossWords) {
+  for (const bool search : {false, true}) {
+    SCOPED_TRACE(search);
+    for (const auto prefixSize : {3, 64}) {
+      SCOPED_TRACE(prefixSize);
+      std::vector<std::vector<bool>> arrays{
+          std::vector<bool>(prefixSize, !search)};
+      arrays.front()[1] = search;
+      std::vector<std::optional<int64_t>> expected{2};
+      for (const auto position : {1, 63, 64, 65, 127, 128}) {
+        arrays.emplace_back(192, !search);
+        arrays.back()[position - 1] = search;
+        arrays.back().back() = search;
+        expected.emplace_back(position);
+      }
+      arrays.emplace_back(192, !search);
+      expected.emplace_back(0);
+      arrays.emplace_back();
+      expected.emplace_back(0);
+
+      auto arrayVector = makeArrayVector<bool>(arrays);
+      ASSERT_FALSE(arrayVector->elements()->mayHaveNulls());
+      VLOG(1) << "Checking Boolean array_position word boundaries for "
+              << search << " with prefix size " << prefixSize;
+      testPosition<bool>(arrayVector, search, expected);
+    }
+  }
+}
+
 TEST_F(ArrayPositionTest, row) {
   std::vector<std::vector<std::optional<std::tuple<int32_t, std::string>>>>
       data = {
