@@ -242,6 +242,23 @@ TEST_F(BufferTest, testReallocate) {
   EXPECT_GT(numMoved, 0);
 }
 
+TEST_F(BufferTest, appendEmpty) {
+  auto buffer = AlignedBuffer::allocate<char>(4, pool_.get());
+  for (const auto size : {size_t{0}, size_t{4}, buffer->capacity()}) {
+    SCOPED_TRACE(size);
+    buffer->setSize(size);
+    auto* original = buffer.get();
+    auto* end = buffer->asMutable<char>() + size;
+    const auto capacity = buffer->capacity();
+    VLOG(1) << "Checking empty append to a buffer of size " << size;
+
+    EXPECT_EQ(AlignedBuffer::appendTo<char>(&buffer, nullptr, 0), end);
+    EXPECT_EQ(buffer.get(), original);
+    EXPECT_EQ(buffer->size(), size);
+    EXPECT_EQ(buffer->capacity(), capacity);
+  }
+}
+
 TEST_F(BufferTest, testReallocateNoReuse) {
   // This test checks that regardless of how we resize a Buffer in reallocate
   // (up, down, the same) as long as we hit MemoryPool::reallocate,  the Buffer

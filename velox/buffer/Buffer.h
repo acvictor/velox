@@ -535,7 +535,9 @@ class AlignedBuffer : public Buffer {
     }
     (*buffer)->setSize(newSize);
     auto startOfCopy = (*buffer)->asMutable<uint8_t>() + size;
-    memcpy(startOfCopy, items, bytes);
+    if (bytes != 0) {
+      memcpy(startOfCopy, items, bytes);
+    }
     return reinterpret_cast<T*>(startOfCopy);
   }
 
