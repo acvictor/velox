@@ -594,7 +594,7 @@ struct ArrayHasDuplicatesFunction {
   }
 };
 
-// Function Signature: array<T> -> map<T, int>, where T is ("bigint", "varchar")
+// Function Signature: array<T> -> map<T, int>.
 // Returns a map with frequency of each element in the input array vector.
 template <typename TExecParams, typename T>
 struct ArrayFrequencyFunction {
@@ -625,7 +625,8 @@ struct ArrayFrequencyFunction {
   }
 
  private:
-  folly::F14FastMap<arg_type<T>, int> frequencyCount_;
+  typename util::floating_point::HashMapNaNAwareTypeTraits<arg_type<T>, int>::
+      Type frequencyCount_;
 };
 
 template <typename TExecParams, typename T>

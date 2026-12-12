@@ -29,6 +29,25 @@ class ArrayFrequencyTest : public functions::test::FunctionBaseTest {
         evaluate<BaseVector>("array_frequency(C0)", makeRowVector({input}));
     assertEqualVectors(expected, result);
   }
+
+  template <typename T>
+  void testFloatingPointArray() {
+    const auto nan = std::numeric_limits<T>::quiet_NaN();
+    const auto infinity = std::numeric_limits<T>::infinity();
+    auto array = makeNullableArrayVector<T>(
+        {{nan, -nan, nan, std::nullopt, 1, 1, 0.0, -0.0},
+         {nan},
+         {std::nullopt},
+         {},
+         {infinity, -infinity, infinity}});
+    auto expected = makeMapVector<T, int>(
+        {{{nan, 3}, {1, 2}, {0, 2}},
+         {{nan, 1}},
+         {},
+         {},
+         {{infinity, 2}, {-infinity, 1}}});
+    testArrayFrequency(expected, array);
+  }
 };
 
 } // namespace
@@ -66,6 +85,11 @@ TEST_F(ArrayFrequencyTest, integerArrayWithoutNull) {
       {{{1, 2}, {2, 1}, {-2, 1}}, {}, {{1, 5}, {2, 1}}});
 
   testArrayFrequency(expected, array);
+}
+
+TEST_F(ArrayFrequencyTest, floatingPointArray) {
+  testFloatingPointArray<float>();
+  testFloatingPointArray<double>();
 }
 
 TEST_F(ArrayFrequencyTest, varcharArray) {
