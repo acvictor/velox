@@ -876,6 +876,7 @@ BigintValuesUsingHashTable::BigintValuesUsingHashTable(
     hashTable_[sizeMask_ + 1 + i] = hashTable_[sizeMask_];
   }
   std::sort(values_.begin(), values_.end());
+  values_.erase(std::unique(values_.begin(), values_.end()), values_.end());
 }
 
 bool BigintValuesUsingHashTable::testInt64Range(
@@ -1082,14 +1083,6 @@ std::unique_ptr<Filter> createBigintValuesFilter(
     }
     return notNullOrTrue(nullAllowed);
   }
-  if (values.size() == 1) {
-    if (negated) {
-      return std::make_unique<NegatedBigintRange>(
-          values.front(), values.front(), nullAllowed);
-    }
-    return std::make_unique<BigintRange>(
-        values.front(), values.front(), nullAllowed);
-  }
   int64_t min = values[0];
   int64_t max = values[0];
   for (int i = 1; i < values.size(); ++i) {
@@ -1098,6 +1091,12 @@ std::unique_ptr<Filter> createBigintValuesFilter(
     } else if (values[i] < min) {
       min = values[i];
     }
+  }
+  if (min == max) {
+    if (negated) {
+      return std::make_unique<NegatedBigintRange>(min, max, nullAllowed);
+    }
+    return std::make_unique<BigintRange>(min, max, nullAllowed);
   }
   // If bitmap would have more than 4 words per set bit, we prefer a
   // hash table. If bitmap fits in under 32 words, we use bitmap anyhow.

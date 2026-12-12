@@ -492,6 +492,19 @@ TEST(FilterTest, negatedBigintValuesUsingHashTableOverflow) {
 }
 
 TEST(FilterTest, negatedBigintValuesUsingHashTable) {
+  for (const bool nullAllowed : {false, true}) {
+    SCOPED_TRACE(nullAllowed);
+    auto repeated = createNegatedBigintValues({1, 1, 3, 10'000}, nullAllowed);
+    ASSERT_EQ(repeated->kind(), FilterKind::kNegatedBigintValuesUsingHashTable);
+    auto cloned = repeated->clone();
+    for (const auto* candidate : {repeated.get(), cloned.get()}) {
+      EXPECT_TRUE(candidate->testInt64Range(1, 3, false));
+      EXPECT_FALSE(candidate->testInt64Range(1, 1, false));
+      EXPECT_FALSE(candidate->testInt64Range(3, 3, false));
+      EXPECT_EQ(candidate->testInt64Range(1, 1, true), nullAllowed);
+    }
+  }
+
   auto filter = createNegatedBigintValues({1, 6, 10'000, 8, 9, 100, 10}, false);
   auto castedFilter =
       dynamic_cast<NegatedBigintValuesUsingHashTable*>(filter.get());
@@ -1653,21 +1666,24 @@ TEST(FilterTest, createBigintValues) {
         std::numeric_limits<int64_t>::min(),
         std::numeric_limits<int64_t>::max() - 2}) {
     for (const auto& values : std::vector<std::vector<int64_t>>{
-             {base, base + 2, base + 2}, {base + 2, base, base + 2}}) {
+             {base, base + 2, base + 2},
+             {base + 2, base, base + 2},
+             {base, base}}) {
       for (bool nullAllowed : {false, true}) {
         for (bool negated : {false, true}) {
           SCOPED_TRACE(
-              fmt::format(
-                  "base: {}, nullAllowed: {}, negated: {}",
-                  base,
-                  nullAllowed,
-                  negated));
+              testing::Message()
+              << "values: " << testing::PrintToString(values)
+              << ", nullAllowed: " << nullAllowed << ", negated: " << negated);
           auto filter = negated ? createNegatedBigintValues(values, nullAllowed)
                                 : createBigintValues(values, nullAllowed);
           EXPECT_EQ(filter->testNull(), nullAllowed);
-          EXPECT_EQ(filter->testInt64(base), !negated);
-          EXPECT_EQ(filter->testInt64(base + 1), negated);
-          EXPECT_EQ(filter->testInt64(base + 2), !negated);
+          for (int64_t offset = 0; offset <= 2; ++offset) {
+            const auto value = base + offset;
+            const bool contained =
+                std::find(values.begin(), values.end(), value) != values.end();
+            EXPECT_EQ(filter->testInt64(value), contained != negated) << value;
+          }
         }
       }
     }
