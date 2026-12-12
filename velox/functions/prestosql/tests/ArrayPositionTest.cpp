@@ -476,11 +476,13 @@ TEST_F(ArrayPositionTest, booleanFirstMatchAcrossWords) {
     SCOPED_TRACE(search);
     for (const auto prefixSize : {3, 64}) {
       SCOPED_TRACE(prefixSize);
+      // The prefix selects a word-aligned or mid-word array offset. Each array
+      // has 192 (3 * 64) bits, with a final decoy match for first-match scans.
       std::vector<std::vector<bool>> arrays{
           std::vector<bool>(prefixSize, !search)};
       arrays.front()[1] = search;
       std::vector<std::optional<int64_t>> expected{2};
-      for (const auto position : {1, 63, 64, 65, 127, 128}) {
+      for (const auto position : {1, 61, 62, 63, 64, 65, 125, 126, 127, 128}) {
         arrays.emplace_back(192, !search);
         arrays.back()[position - 1] = search;
         arrays.back().back() = search;
@@ -493,9 +495,11 @@ TEST_F(ArrayPositionTest, booleanFirstMatchAcrossWords) {
 
       auto arrayVector = makeArrayVector<bool>(arrays);
       ASSERT_FALSE(arrayVector->elements()->mayHaveNulls());
-      VLOG(1) << "Checking Boolean array_position word boundaries for "
-              << search << " with prefix size " << prefixSize;
       testPosition<bool>(arrayVector, search, expected);
+      testPositionWithInstance<bool>(arrayVector, search, 1, expected);
+      // The prefix has only one match, so there is no second backward match.
+      expected.front() = 0;
+      testPositionWithInstance<bool>(arrayVector, search, -2, expected);
     }
   }
 }
