@@ -3144,6 +3144,61 @@ TEST_F(ParquetReaderTest, columnStatistics) {
   }
 }
 
+TEST_F(ParquetReaderTest, floatingPointStatisticsWithNaN) {
+  const auto test = [&]<typename T>() {
+    const auto nan = std::numeric_limits<T>::quiet_NaN();
+    for (const auto dictionary : {false, true}) {
+      SCOPED_TRACE(dictionary);
+      ParquetWriterOptions options;
+      options.enableDictionary = dictionary;
+      const auto data = makeRowVector({"a"}, {makeFlatVector<T>({1, 2, nan})});
+      auto* sink = write(data, options);
+      auto reader = createReaderInMemory(*sink);
+      const auto columnId = reader->typeWithId()->childByName("a")->id();
+      auto stats = reader->columnStatistics(columnId);
+      ASSERT_NE(stats, nullptr);
+      auto* doubleStats =
+          dynamic_cast<dwio::common::DoubleColumnStatistics*>(stats.get());
+      ASSERT_NE(doubleStats, nullptr);
+      ASSERT_EQ(doubleStats->getMinimum(), 1);
+      ASSERT_EQ(doubleStats->getMaximum(), 2);
+
+      const auto check = [&](std::unique_ptr<Filter> filter,
+                             const RowVectorPtr& expected,
+                             bool matchesStatistics) {
+        auto scanSpec = makeScanSpec(data->rowType());
+        scanSpec->childByName("a")->setFilter(filter->clone());
+        EXPECT_EQ(testFilters(*scanSpec, *reader), matchesStatistics);
+        FilterMap filters;
+        filters.emplace("a", std::move(filter));
+        assertReadWithReaderAndFilters(
+            *reader, data->rowType(), std::move(filters), expected);
+      };
+      check(
+          std::make_unique<FloatingPointRange<T>>(
+              5, false, true, 0, true, false, false),
+          makeRowVector({"a"}, {makeFlatVector<T>({nan})}),
+          true);
+      check(
+          std::make_unique<FloatingPointRange<T>>(
+              0, true, false, 0, false, false, false),
+          makeRowVector({"a"}, {makeFlatVector<T>(std::vector<T>{})}),
+          false);
+      check(
+          std::make_unique<FloatingPointRange<T>>(
+              2, false, false, 2, false, false, false),
+          makeRowVector({"a"}, {makeFlatVector<T>({2})}),
+          true);
+      check(
+          std::make_unique<IsNull>(),
+          makeRowVector({"a"}, {makeFlatVector<T>(std::vector<T>{})}),
+          false);
+    }
+  };
+  test.template operator()<float>();
+  test.template operator()<double>();
+}
+
 TEST_F(ParquetReaderTest, columnStatisticsWithNulls) {
   auto data = makeRowVector(
       {"a"},
