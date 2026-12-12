@@ -17,6 +17,7 @@
 #pragma once
 
 #include "velox/dwio/common/SelectiveIntegerColumnReader.h"
+#include "velox/dwio/parquet/reader/Metadata.h"
 #include "velox/dwio/parquet/reader/ParquetColumnReader.h"
 #include "velox/dwio/parquet/reader/ParquetData.h"
 #include "velox/dwio/parquet/reader/ParquetTypeWithId.h"
@@ -24,6 +25,73 @@
 #include "velox/type/DecimalUtil.h"
 
 namespace facebook::velox::parquet {
+
+/// Tests physical integer values in the unsigned column's projected domain.
+template <typename TFilter>
+class UnsignedIntegerFilter {
+ public:
+  static constexpr bool deterministic = TFilter::deterministic;
+
+  UnsignedIntegerFilter(
+      const TFilter& filter,
+      TypeKind requestedKind,
+      int32_t physicalWidth)
+      : filter_(filter),
+        requestedKind_(requestedKind),
+        physicalWidth_(physicalWidth) {}
+
+  bool testNull() const {
+    return filter_.testNull();
+  }
+
+  bool testInt64(int64_t value) const {
+    switch (requestedKind_) {
+      case TypeKind::TINYINT:
+        return filter_.testInt64(static_cast<int8_t>(value));
+      case TypeKind::SMALLINT:
+        return filter_.testInt64(static_cast<int16_t>(value));
+      case TypeKind::INTEGER:
+        return filter_.testInt64(static_cast<int32_t>(value));
+      case TypeKind::BIGINT:
+        return filter_.testInt64(
+            physicalWidth_ == 4 ? static_cast<uint32_t>(value) : value);
+      case TypeKind::HUGEINT:
+        return filter_.testInt128(
+            physicalWidth_ == 4 ? static_cast<uint32_t>(value)
+                                : static_cast<uint64_t>(value));
+      default:
+        VELOX_UNREACHABLE();
+    }
+  }
+
+  bool testInt128(const int128_t& value) const {
+    return testInt64(static_cast<int64_t>(value));
+  }
+
+  template <typename T>
+  xsimd::batch_bool<T> testValues(xsimd::batch<T> values) const {
+    T data[xsimd::batch<T>::size];
+    bool passed[xsimd::batch<T>::size];
+    values.store_unaligned(data);
+    for (auto i = 0; i < xsimd::batch<T>::size; ++i) {
+      passed[i] = testInt64(data[i]);
+    }
+    return xsimd::batch_bool<T>::load_unaligned(passed);
+  }
+
+  int getPrecedingPositionsToFail() const {
+    return filter_.getPrecedingPositionsToFail();
+  }
+
+  int getSucceedingPositionsToFail() const {
+    return filter_.getSucceedingPositionsToFail();
+  }
+
+ private:
+  const TFilter& filter_;
+  const TypeKind requestedKind_;
+  const int32_t physicalWidth_;
+};
 
 class IntegerColumnReader : public dwio::common::SelectiveIntegerColumnReader {
  public:
@@ -72,10 +140,7 @@ class IntegerColumnReader : public dwio::common::SelectiveIntegerColumnReader {
 
   void getValues(const RowSet& rows, VectorPtr* result) override {
     auto& fileType = static_cast<const ParquetTypeWithId&>(*fileType_);
-    const auto& logicalType = fileType.logicalType_;
-    if (logicalType &&
-        logicalType->getType() == thrift::LogicalType::Type::INTEGER &&
-        !*logicalType->INTEGER()->isSigned()) {
+    if (isUnsignedInteger(fileType.convertedType_, fileType.logicalType_)) {
       getUnsignedIntValues(rows, requestedType_, result);
     } else {
       getIntValues(rows, requestedType_, result);
@@ -97,6 +162,47 @@ class IntegerColumnReader : public dwio::common::SelectiveIntegerColumnReader {
         nullptr);
     readCommon<IntegerColumnReader, true>(rows);
     readOffset_ += rows.back() + 1;
+  }
+
+  template <
+      typename Reader,
+      typename TFilter,
+      bool isDense,
+      typename ExtractValues>
+  void readHelper(
+      const common::Filter* filter,
+      const RowSet& rows,
+      ExtractValues extractValues) {
+    const auto& fileType = static_cast<const ParquetTypeWithId&>(*fileType_);
+    if constexpr (!std::is_same_v<TFilter, common::AlwaysTrue>) {
+      if (isUnsignedInteger(fileType.convertedType_, fileType.logicalType_)) {
+        const UnsignedIntegerFilter<TFilter> unsignedFilter(
+            *static_cast<const TFilter*>(filter),
+            requestedType_->kind(),
+            valueSize_);
+        if (valueSize_ == 4) {
+          readWithVisitor(
+              rows,
+              dwio::common::ColumnVisitor<
+                  int32_t,
+                  UnsignedIntegerFilter<TFilter>,
+                  ExtractValues,
+                  isDense>(unsignedFilter, this, rows, extractValues));
+        } else {
+          VELOX_CHECK_EQ(valueSize_, 8);
+          readWithVisitor(
+              rows,
+              dwio::common::ColumnVisitor<
+                  int64_t,
+                  UnsignedIntegerFilter<TFilter>,
+                  ExtractValues,
+                  isDense>(unsignedFilter, this, rows, extractValues));
+        }
+        return;
+      }
+    }
+    SelectiveIntegerColumnReader::readHelper<Reader, TFilter, isDense>(
+        filter, rows, extractValues);
   }
 
   template <typename ColumnVisitor>

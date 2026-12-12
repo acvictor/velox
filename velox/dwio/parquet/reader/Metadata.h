@@ -22,6 +22,11 @@
 
 namespace facebook::velox::parquet {
 
+/// Whether either Parquet integer annotation declares an unsigned type.
+bool isUnsignedInteger(
+    std::optional<thrift::ConvertedType> convertedType,
+    const std::optional<thrift::LogicalType>& logicalType);
+
 /// ColumnChunkMetaDataPtr is a proxy around pointer to thrift::ColumnChunk.
 class ColumnChunkMetaDataPtr {
  public:

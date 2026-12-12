@@ -1223,6 +1223,91 @@ TEST_F(ParquetReaderTest, parseUnsignedInt5) {
   assertReadWithExpected("uint.parquet", rowType, expected);
 }
 
+TEST_F(ParquetReaderTest, unsignedIntegerFilters) {
+  namespace parquet_arrow = facebook::velox::parquet::arrow;
+  using parquet_arrow::schema::GroupNode;
+  using parquet_arrow::schema::PrimitiveNode;
+
+  const auto schema = std::static_pointer_cast<GroupNode>(GroupNode::make(
+      "schema",
+      parquet_arrow::Repetition::kRequired,
+      {PrimitiveNode::make(
+          "a",
+          parquet_arrow::Repetition::kOptional,
+          parquet_arrow::Type::kInt32,
+          parquet_arrow::ConvertedType::kUint32)}));
+  const std::vector<int32_t> values{
+      0,
+      std::numeric_limits<int32_t>::max(),
+      std::numeric_limits<int32_t>::min(),
+      -1};
+  const std::vector<int16_t> definitionLevels{1, 1, 0, 1, 1};
+  const auto filePath = tempPath_->path + "/unsigned.parquet";
+
+  for (const auto dictionary : {false, true}) {
+    for (const auto statistics : {false, true}) {
+      SCOPED_TRACE(
+          fmt::format("dictionary={}, statistics={}", dictionary, statistics));
+      parquet_arrow::WriterProperties::Builder properties;
+      if (!dictionary) {
+        properties.disableDictionary();
+      }
+      if (!statistics) {
+        properties.disableStatistics();
+      }
+      auto sink = ::arrow::io::FileOutputStream::Open(filePath).ValueOrDie();
+      auto writer = parquet_arrow::ParquetFileWriter::open(
+          sink, schema, properties.build());
+      static_cast<parquet_arrow::Int32Writer*>(
+          writer->appendRowGroup()->nextColumn())
+          ->writeBatch(
+              definitionLevels.size(),
+              definitionLevels.data(),
+              nullptr,
+              values.data());
+      writer->close();
+      ASSERT_TRUE(sink->Close().ok());
+
+      const auto check = [&](const RowTypePtr& rowType,
+                             std::unique_ptr<Filter> filter,
+                             const RowVectorPtr& expected) {
+        auto bundle = ParquetReaderBuilder(
+                          leafPool_.get(),
+                          dataIoStats_,
+                          metadataIoStats_,
+                          filePath,
+                          rowType)
+                          .build();
+        auto scanSpec = makeScanSpec(rowType);
+        scanSpec->childByName("a")->setFilter(filter->clone());
+        EXPECT_TRUE(testFilters(*scanSpec, *bundle.reader));
+        FilterMap filters;
+        filters.emplace("a", std::move(filter));
+        assertReadWithReaderAndFilters(
+            *bundle.reader, rowType, std::move(filters), expected);
+      };
+      check(
+          ROW({"a"}, {BIGINT()}),
+          std::make_unique<BigintRange>(2'147'483'648, 4'294'967'295, false),
+          makeRowVector(
+              {"a"},
+              {makeFlatVector<int64_t>({2'147'483'648, 4'294'967'295})}));
+      check(
+          ROW({"a"}, {INTEGER()}),
+          std::make_unique<BigintRange>(
+              std::numeric_limits<int32_t>::min(), -1, true),
+          makeRowVector(
+              {"a"},
+              {makeNullableFlatVector<int32_t>(
+                  {std::nullopt, std::numeric_limits<int32_t>::min(), -1})}));
+      check(
+          ROW({"a"}, {BIGINT()}),
+          std::make_unique<BigintRange>(0, 0, false),
+          makeRowVector({"a"}, {makeFlatVector<int64_t>({0})}));
+    }
+  }
+}
+
 TEST_F(ParquetReaderTest, parseDate) {
   // date.parquet holds a single column (date: DATE) and
   // 25 rows.

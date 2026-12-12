@@ -22,6 +22,19 @@
 
 namespace facebook::velox::parquet {
 
+bool isUnsignedInteger(
+    std::optional<thrift::ConvertedType> convertedType,
+    const std::optional<thrift::LogicalType>& logicalType) {
+  if (logicalType &&
+      logicalType->getType() == thrift::LogicalType::Type::INTEGER) {
+    return !*logicalType->INTEGER()->isSigned();
+  }
+  return convertedType == thrift::ConvertedType::UINT_8 ||
+      convertedType == thrift::ConvertedType::UINT_16 ||
+      convertedType == thrift::ConvertedType::UINT_32 ||
+      convertedType == thrift::ConvertedType::UINT_64;
+}
+
 namespace {
 
 // Returns the heap bytes held by `s`, skipping SSO strings whose buffer is
@@ -281,6 +294,13 @@ std::unique_ptr<dwio::common::ColumnStatistics> buildColumnStatisticsFromThrift(
   std::optional<bool> hasNull = columnChunkStats.null_count()
       ? std::optional<bool>(*columnChunkStats.null_count() > 0)
       : std::nullopt;
+
+  // Unsigned bounds cannot be compared in the signed file type's domain.
+  // Keep null counts, which are independent of the requested integer width.
+  if (isUnsignedInteger(convertedType, logicalType)) {
+    return std::make_unique<dwio::common::ColumnStatistics>(
+        valueCount, hasNull, std::nullopt, std::nullopt);
+  }
 
   switch (type.kind()) {
     case TypeKind::BOOLEAN:
