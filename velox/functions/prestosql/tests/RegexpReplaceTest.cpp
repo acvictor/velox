@@ -13,7 +13,6 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-#include <re2/re2.h>
 #include <exception>
 #include <optional>
 
@@ -78,14 +77,17 @@ TEST_F(RegexpReplaceTest, withReplacement) {
   EXPECT_EQ(regexpReplace("<word>", R"(\(?<word>)", "x"), "x");
   EXPECT_EQ(regexpReplace(R"(\abc)", R"(\\(?<word>[a-z]+))", "${word}"), "abc");
   EXPECT_EQ(regexpReplace("P<", "[(?<word>]", "x"), "Px");
+  EXPECT_EQ(regexpReplace("P<", "[](?<word>]", "x"), "Px");
+  EXPECT_EQ(regexpReplace("P<", "[^](?<word>]", "x"), "x<");
+  EXPECT_EQ(regexpReplace("<a", "[](?<word>](?<name>a)", "${name}"), "a");
   EXPECT_EQ(regexpReplace("(?<word>", R"(\Q(?<word>\E)", "x"), "x");
   EXPECT_EQ(regexpReplace(R"(\a)", R"(\Q\\E(?<g>a))", "${g}"), "a");
   for (const auto& pattern : {"(?<=a)b", "(?<!a)b"}) {
-    const RE2 original(pattern, RE2::Quiet);
     VELOX_ASSERT_THROW(
         regexpReplace("ab", pattern, "x"),
         fmt::format(
-            "Invalid regular expression {}: {}.", pattern, original.error()));
+            "Invalid regular expression {}: invalid perl operator: (?<.",
+            pattern));
   }
   EXPECT_EQ(regexpReplace("abcd", "cd", "ef"), "abef");
   EXPECT_EQ(regexpReplace("abc", "\\w", ""), "");

@@ -26,6 +26,7 @@ std::string prepareRegexpReplacePattern(const StringView& pattern) {
   std::string newPattern;
   newPattern.reserve(input.size());
   bool inCharacterClass = false;
+  size_t characterClassStart = 0;
   bool quoted = false;
   for (size_t i = 0; i < input.size(); ++i) {
     if (quoted) {
@@ -46,7 +47,12 @@ std::string prepareRegexpReplacePattern(const StringView& pattern) {
     }
     if (input[i] == '[') {
       inCharacterClass = true;
-    } else if (input[i] == ']') {
+      characterClassStart = i + 1;
+      if (characterClassStart < input.size() &&
+          input[characterClassStart] == '^') {
+        ++characterClassStart;
+      }
+    } else if (input[i] == ']' && i != characterClassStart) {
       inCharacterClass = false;
     } else if (
         !inCharacterClass && input.substr(i, 3) == "(?<" &&

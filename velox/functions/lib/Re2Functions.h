@@ -395,8 +395,9 @@ regexpReplaceWithLambdaSignatures();
 
 /// This function preprocesses an input pattern string to follow RE2 syntax.
 /// Java Pattern supports named capturing groups in the format
-/// (?<name>regex), but in RE2, this is written as (?P<name>regex), so we need
-/// to convert the former format to the latter.
+/// (?<name>regex), but RE2 uses (?P<name>regex). Convert unescaped named-group
+/// openers outside character classes and \Q...\E quoted literals. Leave
+/// lookbehind prefixes (?<= and (?<! unchanged for RE2 to reject.
 /// Presto https://prestodb.io/docs/current/functions/regexp.html
 /// Spark
 /// https://archive.apache.org/dist/spark/docs/3.5.2/api/sql/index.html#regexp_replace

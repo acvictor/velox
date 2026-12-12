@@ -347,6 +347,7 @@ TEST_F(RegexFunctionsTest, regexpReplaceWithEmptyString) {
 // escapes ('\\f', '\\r', '\\t') match the corresponding control bytes
 // directly.
 TEST_F(RegexFunctionsTest, regexpReplaceBackslashEscapes) {
+  EXPECT_EQ(testRegexpReplace("abc", "([a-z]+)", R"(\1:$1)"), "1:abc");
   auto result = testingRegexpReplaceRows(
       {"A\nB",
        "A\nB\nC",
@@ -382,8 +383,6 @@ TEST_F(RegexFunctionsTest, regexpReplaceBackslashEscapes) {
 }
 
 TEST_F(RegexFunctionsTest, regexpReplaceEscapedDollarLiterals) {
-  EXPECT_EQ(testRegexpReplace("abc", "([a-z]+)", R"(\1:$1)"), "1:abc");
-  EXPECT_EQ(testRegexpReplace("<word>", R"(\(?<word>)", "x"), "x");
   const std::string pattern = "(?<word>[a-z]+)";
   const std::vector<std::string> replacements = {
       R"(\$1)",
@@ -692,6 +691,9 @@ TEST_F(RegexFunctionsTest, regexpReplaceCacheMissLimit) {
 }
 
 TEST_F(RegexFunctionsTest, regexpReplacePreprocess) {
+  EXPECT_EQ(testRegexpReplace("<word>", R"(\(?<word>)", "x"), "x");
+  EXPECT_EQ(testRegexpReplace("P<", "[](?<word>]", "x"), "Px");
+  EXPECT_EQ(testRegexpReplace("P<", "[^](?<word>]", "x"), "x<");
   EXPECT_EQ(
       testRegexpReplace("bdztlszhxz_44", "(.*)(_)([0-9]+$)", "$1$2"),
       "bdztlszhxz_");
@@ -779,11 +781,16 @@ TEST_F(RegexFunctionsTest, regexpInstrDynamicPattern) {
   auto expected = makeFlatVector<int32_t>({7, 4, 0, 5});
   velox::test::assertEqualVectors(expected, result);
 
-  strings = makeFlatVector({"P<"_sv, "\\a"_sv, "(?<word>"_sv});
+  strings =
+      makeFlatVector({"P<"_sv, "\\a"_sv, "(?<word>"_sv, "P<"_sv, "P<"_sv});
   patterns = makeFlatVector(
-      {"[(?<word>]"_sv, R"(\Q\\E(?<g>a))"_sv, R"(\Q(?<word>\E)"_sv});
+      {"[(?<word>]"_sv,
+       R"(\Q\\E(?<g>a))"_sv,
+       R"(\Q(?<word>\E)"_sv,
+       "[](?<word>]"_sv,
+       "[^](?<word>]"_sv});
   result = evaluate("regexp_instr(c0, c1)", makeRowVector({strings, patterns}));
-  expected = makeFlatVector<int32_t>({2, 1, 1});
+  expected = makeFlatVector<int32_t>({2, 1, 1, 2, 1});
   velox::test::assertEqualVectors(expected, result);
 }
 
