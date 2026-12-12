@@ -261,8 +261,7 @@ class VectorHasher {
   // represented.
   //
   // This method can be called concurrently from multiple threads. To allow for
-  // that the caller must provide 'scratchMemory'. Values in 'rows' are
-  // expected to have no nulls.
+  // that the caller must provide 'scratchMemory'. Null values map to id 0.
   void lookupValueIds(
       const BaseVector& values,
       SelectivityVector& rows,

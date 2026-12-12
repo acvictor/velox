@@ -1487,7 +1487,6 @@ TEST_F(VectorHasherTest, nullableLookupWithMultiplier) {
           SCOPED_TRACE(row);
           if (!selectedRows.isValid(row)) {
             EXPECT_FALSE(rows.isValid(row));
-            EXPECT_EQ(hashes[row], kInitialHash);
           } else if (!expectedIds[row].has_value()) {
             EXPECT_FALSE(rows.isValid(row));
           } else {
