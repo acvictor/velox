@@ -33,6 +33,34 @@ class MapKeysOverlapTest : public test::FunctionBaseTest {
     assertEqualVectors(expected, result);
   }
 
+  template <typename T>
+  void testFloatingPointKeys() {
+    const auto nan = std::numeric_limits<T>::quiet_NaN();
+    auto inputMap = makeMapVector<T, int32_t>(
+        {{{nan, 1}},
+         {{-nan, 2}},
+         {{nan, std::nullopt}},
+         {{nan, 1}},
+         {{1, 1}},
+         {{-0.0, 2}},
+         {{0.0, 3}},
+         {},
+         {{nan, 1}}});
+    auto keys = makeNullableArrayVector<T>(
+        {{nan},
+         {nan},
+         {-nan, std::nullopt},
+         {1},
+         {nan},
+         {0.0},
+         {-0.0},
+         {nan},
+         {std::nullopt}});
+    auto expected = makeFlatVector<bool>(
+        {true, true, true, false, false, true, true, false, false});
+    testMapKeysOverlap("map_keys_overlap(c0, c1)", {inputMap, keys}, expected);
+  }
+
   // Helper to compare map_keys_overlap against equivalent expression.
   // The equivalent expression is:
   // cardinality(array_intersect(map_keys(c0), filter(c1, x -> x IS NOT NULL)))
@@ -210,6 +238,8 @@ TEST_F(MapKeysOverlapTest, nullKeysMatchInArray) {
 }
 
 TEST_F(MapKeysOverlapTest, floatKeys) {
+  testFloatingPointKeys<float>();
+
   auto inputMap = makeMapVector<float, int32_t>({
       {{1.5f, 10}, {2.5f, 20}, {3.5f, 30}},
   });
@@ -224,6 +254,8 @@ TEST_F(MapKeysOverlapTest, floatKeys) {
 }
 
 TEST_F(MapKeysOverlapTest, doubleKeys) {
+  testFloatingPointKeys<double>();
+
   auto inputMap = makeMapVector<double, int32_t>({
       {{1.5, 10}, {2.5, 20}},
   });

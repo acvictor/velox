@@ -17,6 +17,7 @@
 
 #include "velox/expression/ComplexViewTypes.h"
 #include "velox/functions/Udf.h"
+#include "velox/type/FloatingPointUtil.h"
 
 namespace facebook::velox::functions {
 
@@ -33,7 +34,7 @@ struct MapKeysOverlapPrimitiveFunction {
       return;
     }
 
-    folly::F14FastSet<arg_type<Key>> keySet;
+    util::floating_point::HashSetNaNAware<arg_type<Key>> keySet;
 
     for (const auto& key : keys) {
       if (key.has_value()) {
