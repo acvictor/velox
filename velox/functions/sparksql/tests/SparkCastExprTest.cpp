@@ -2087,6 +2087,22 @@ TEST_F(SparkCastExprTest, stringToTime) {
 TEST_F(SparkCastExprTest, timestampToIntegral) {
   testAllModes(
       makeFlatVector<Timestamp>({
+          Timestamp(-10'000'000'001, 999'999'000),
+          Timestamp(-10'000'000'000, 0),
+          Timestamp(-10'000'000'000, 1'000),
+          Timestamp(-9'223'372'036'854, 999'999'000),
+          Timestamp(10'000'000'000, 999'999'000),
+      }),
+      makeFlatVector<int64_t>({
+          -10'000'000'001,
+          -10'000'000'000,
+          -10'000'000'000,
+          -9'223'372'036'854,
+          10'000'000'000,
+      }));
+
+  testAllModes(
+      makeFlatVector<Timestamp>({
           Timestamp(0, 0),
           Timestamp(1, 0),
           Timestamp(10, 0),

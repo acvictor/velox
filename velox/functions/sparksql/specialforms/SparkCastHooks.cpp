@@ -125,11 +125,8 @@ Expected<Timestamp> SparkCastHooks::castIntToTimestamp(int64_t seconds) const {
 Expected<int64_t> SparkCastHooks::castTimestampToBigint(
     Timestamp timestamp) const {
   auto micros = timestamp.toMicros();
-  if (micros < 0) {
-    return std::floor(
-        static_cast<double>(micros) / Timestamp::kMicrosecondsInSecond);
-  }
-  return micros / Timestamp::kMicrosecondsInSecond;
+  auto seconds = micros / Timestamp::kMicrosecondsInSecond;
+  return seconds - (micros % Timestamp::kMicrosecondsInSecond < 0);
 }
 
 Expected<std::optional<Timestamp>> SparkCastHooks::castDoubleToTimestamp(
