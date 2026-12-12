@@ -803,6 +803,33 @@ TEST_F(ElementAtTest, arrayWithDictionaryElements) {
 
 TEST_F(ElementAtTest, constantInputArray) {
   {
+    auto arrays = makeArrayVector<int64_t>({{1, 2, 3}, {4, 5}, {}});
+    auto expected =
+        BaseVector::createNullConstant(BIGINT(), arrays->size(), pool());
+    for (const auto index : std::vector<int64_t>{
+             INT64_MIN,
+             -4'294'967'297,
+             4'294'967'296,
+             4'294'967'297,
+             INT64_MAX}) {
+      SCOPED_TRACE(fmt::format("index: {}", index));
+      auto input =
+          makeRowVector({arrays, makeConstant<int64_t>(index, arrays->size())});
+      test::assertEqualVectors(expected, evaluate("element_at(c0, c1)", input));
+      VELOX_ASSERT_THROW(
+          evaluate("c0[c1]", input),
+          index < 0
+              ? fmt::format(
+                    "Array subscript index cannot be negative, Index: {}",
+                    index)
+              : fmt::format(
+                    "Array subscript index out of bounds, Index: {} Array size: 3",
+                    index));
+      test::assertEqualVectors(expected, evaluate("try(c0[c1])", input));
+    }
+  }
+
+  {
     auto arrayVector = makeArrayVector<int64_t>({
         {1, 2, 3, 4, 5, 6, 7},
         {1, 2, 7},
@@ -1501,6 +1528,21 @@ TEST_F(ElementAtTest, singleMapWithComplexTypeAsKey) {
 }
 
 TEST_F(ElementAtTest, variableInputArray) {
+  {
+    auto indices = makeFlatVector<int64_t>(
+        {1, -1, 4'294'967'297, -4'294'967'297, INT64_MAX, INT64_MIN});
+    auto arrays = makeArrayVector<int64_t>(
+        indices->size(),
+        [](auto /*row*/) { return 3; },
+        [](auto /*row*/, auto index) { return index + 1; });
+    auto input = makeRowVector({arrays, indices});
+    auto expected = makeNullableFlatVector<int64_t>(
+        {1, 3, std::nullopt, std::nullopt, std::nullopt, std::nullopt});
+    test::assertEqualVectors(expected, evaluate("element_at(c0, c1)", input));
+    expected->setNull(1, true);
+    test::assertEqualVectors(expected, evaluate("try(c0[c1])", input));
+  }
+
   {
     auto indicesVector = makeFlatVector<int64_t>(
         kVectorSize, [](vector_size_t row) { return 1 + row % 7; });
