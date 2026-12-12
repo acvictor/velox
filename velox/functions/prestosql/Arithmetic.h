@@ -492,7 +492,7 @@ struct WidthBucketFunction {
 
     if (operand < lower) {
       result = 0;
-    } else if (operand > upper) {
+    } else if (operand >= upper) {
       VELOX_USER_CHECK_NE(
           bucketCount,
           std::numeric_limits<int64_t>::max(),

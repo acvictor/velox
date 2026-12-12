@@ -606,12 +606,16 @@ TEST_F(ArithmeticTest, widthBucket) {
   EXPECT_EQ(2, widthBucket(2, 0, 4, 3));
   EXPECT_EQ(4, widthBucket(kInf, 0, 4, 3));
   EXPECT_EQ(0, widthBucket(-1, 0, 3.2, 4));
+  EXPECT_EQ(4, widthBucket(0.7, 0, 0.7, 3));
+  EXPECT_EQ(kMaxInt64, widthBucket(0.7, 0, 0.7, kMaxInt64 - 1));
 
   // bound1 > bound2
   EXPECT_EQ(1, widthBucket(3.14, 4, 0, 3));
   EXPECT_EQ(2, widthBucket(2, 4, 0, 3));
   EXPECT_EQ(0, widthBucket(kInf, 4, 0, 3));
   EXPECT_EQ(5, widthBucket(-1, 3.2, 0, 4));
+  EXPECT_EQ(0, widthBucket(0.7, 0.7, 0, 3));
+  EXPECT_EQ(0, widthBucket(0.7, 0.7, 0, kMaxInt64 - 1));
 
   // failure
   VELOX_ASSERT_THROW(
@@ -633,6 +637,12 @@ TEST_F(ArithmeticTest, widthBucket) {
   VELOX_ASSERT_THROW(
       widthBucket(kInf, 4, 0, kMaxInt64),
       "Bucket for value inf is out of range");
+  VELOX_ASSERT_THROW(
+      widthBucket(0.7, 0, 0.7, kMaxInt64),
+      "Bucket for value 0.7 is out of range");
+  VELOX_ASSERT_THROW(
+      widthBucket(0.7, 0.7, 0, kMaxInt64),
+      "Bucket for value 0.7 is out of range");
 }
 
 TEST_F(ArithmeticTest, radians) {
