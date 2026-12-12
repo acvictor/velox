@@ -54,6 +54,9 @@ void Values::initialize() {
       }
     }
   }
+  if (values_.empty()) {
+    roundsLeft_ = 0;
+  }
   // Drop the reference on the value nodes.
   valueNodes_ = nullptr;
 }

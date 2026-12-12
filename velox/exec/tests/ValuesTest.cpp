@@ -46,20 +46,30 @@ class ValuesTest : public OperatorTestBase {
 };
 
 TEST_F(ValuesTest, empty) {
-  // Base case: no vectors.
-  AssertQueryBuilder(
-      PlanBuilder().values(std::vector<RowVectorPtr>{}).planNode())
-      .assertEmptyResults();
-
-  // Empty input vector.
   auto emptyInput = makeRowVector({});
-  AssertQueryBuilder(PlanBuilder().values({emptyInput}).planNode())
-      .assertEmptyResults();
-
-  // Many empty vectors as input.
-  AssertQueryBuilder(
-      PlanBuilder().values({emptyInput, emptyInput, emptyInput}).planNode())
-      .assertEmptyResults();
+  for (auto repeatTimes : {0, 1, 2}) {
+    SCOPED_TRACE(repeatTimes);
+    for (auto parallel : {false, true}) {
+      SCOPED_TRACE(parallel);
+      AssertQueryBuilder(
+          PlanBuilder()
+              .values(std::vector<RowVectorPtr>{}, parallel, repeatTimes)
+              .planNode())
+          .maxDrivers(2)
+          .assertEmptyResults();
+      AssertQueryBuilder(
+          PlanBuilder().values({emptyInput}, parallel, repeatTimes).planNode())
+          .maxDrivers(2)
+          .assertEmptyResults();
+      AssertQueryBuilder(
+          PlanBuilder()
+              .values(
+                  {emptyInput, emptyInput, emptyInput}, parallel, repeatTimes)
+              .planNode())
+          .maxDrivers(2)
+          .assertEmptyResults();
+    }
+  }
 }
 
 TEST_F(ValuesTest, simple) {
@@ -106,6 +116,26 @@ TEST_F(ValuesTest, valuesWithRepeat) {
   AssertQueryBuilder(
       PlanBuilder().values({input_, input2_}, false, 3).planNode())
       .assertResults({input_, input2_, input_, input2_, input_, input2_});
+
+  auto emptyInput = makeRowVector(input_->rowType(), 0);
+  for (auto repeatTimes : {0, 1, 2}) {
+    SCOPED_TRACE(repeatTimes);
+    auto plan = PlanBuilder()
+                    .values(
+                        {emptyInput, input_, emptyInput, input2_, emptyInput},
+                        false,
+                        repeatTimes)
+                    .planNode();
+    std::vector<RowVectorPtr> expected;
+    for (auto i = 0; i < repeatTimes; ++i) {
+      expected.insert(expected.end(), {input_, input2_});
+    }
+    if (expected.empty()) {
+      AssertQueryBuilder(plan).assertEmptyResults();
+    } else {
+      AssertQueryBuilder(plan).assertResults(expected);
+    }
+  }
 }
 
 TEST_F(ValuesTest, valuesWithRepeatAndParallelism) {
