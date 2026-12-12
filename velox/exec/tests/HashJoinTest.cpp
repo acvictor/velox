@@ -2271,7 +2271,7 @@ TEST_P(MultiThreadedHashJoinTest, nullAwareAntiJoinWithFilterEmptyBatch) {
       .run();
 }
 
-TEST_P(HashJoinTest, nullAwareAntiJoinWithSharedFilterInput) {
+TEST_P(HashJoinTest, nullAwareJoinWithSharedFilterInput) {
   auto probe = makeRowVector(
       {"t0"}, {makeNullableFlatVector<int32_t>({std::nullopt, 2, 3})});
   auto build = makeRowVector(
@@ -2281,25 +2281,34 @@ TEST_P(HashJoinTest, nullAwareAntiJoinWithSharedFilterInput) {
 
   // The null-key build batch has one row. The subsequent full build batch
   // must grow the input shared with the bare-column filter result.
-  HashJoinBuilder(*pool_, duckDbQueryRunner_, driverExecutor_.get())
-      .numDrivers(1)
-      .parallelizeJoinBuildRows(parallelBuildSideRowsEnabled_)
-      .probeKeys({"t0"})
-      .probeVectors({probe})
-      .buildKeys({"u0"})
-      .buildVectors({build})
-      .joinType(core::JoinType::kAnti)
-      .nullAware(true)
-      .joinFilter("u1")
-      .joinOutputLayout({"t0"})
-      .referenceQuery(
-          "SELECT t0 FROM t WHERE t0 NOT IN (SELECT u0 FROM u WHERE u1)")
-      .checkSpillStats(false)
-      .injectSpill(false)
-      .run();
+  for (const auto joinType :
+       {core::JoinType::kAnti, core::JoinType::kLeftSemiProject}) {
+    SCOPED_TRACE(core::JoinTypeName::toName(joinType));
+    const bool anti = joinType == core::JoinType::kAnti;
+    HashJoinBuilder(*pool_, duckDbQueryRunner_, driverExecutor_.get())
+        .numDrivers(1)
+        .parallelizeJoinBuildRows(parallelBuildSideRowsEnabled_)
+        .probeKeys({"t0"})
+        .probeVectors({probe})
+        .buildKeys({"u0"})
+        .buildVectors({build})
+        .joinType(joinType)
+        .nullAware(true)
+        .joinFilter("u1")
+        .joinOutputLayout(
+            anti ? std::vector<std::string>{"t0"}
+                 : std::vector<std::string>{"t0", "match"})
+        .referenceQuery(
+            anti ? "SELECT t0 FROM t WHERE t0 NOT IN "
+                   "(SELECT u0 FROM u WHERE u1)"
+                 : "SELECT t0, t0 IN (SELECT u0 FROM u WHERE u1) FROM t")
+        .checkSpillStats(false)
+        .injectSpill(false)
+        .run();
+  }
 }
 
-TEST_P(HashJoinTest, nullAwareAntiJoinWithCachedFilterInput) {
+TEST_P(HashJoinTest, nullAwareJoinWithCachedFilterInput) {
   auto probe = makeRowVector(
       {"t0"}, {makeNullableFlatVector<int32_t>({std::nullopt, -1, -2})});
 
@@ -2323,26 +2332,37 @@ TEST_P(HashJoinTest, nullAwareAntiJoinWithCachedFilterInput) {
     // Both non-null probe keys are unmatched. Their null-key build scan primes
     // element_at's map cache before the null probe scans all build rows. The
     // small case grows the batch; the large case reuses equally sized batches.
-    auto planNodeIdGenerator = std::make_shared<core::PlanNodeIdGenerator>();
-    auto plan =
-        PlanBuilder(planNodeIdGenerator)
-            .values({probe})
-            .hashJoin(
-                {"t0"},
-                {"u0"},
-                PlanBuilder(planNodeIdGenerator).values({build}).planNode(),
-                "element_at(u1, cast(1000 as integer))",
-                {"t0"},
-                core::JoinType::kAnti,
-                true)
-            .planNode();
+    for (const auto joinType :
+         {core::JoinType::kAnti, core::JoinType::kLeftSemiProject}) {
+      SCOPED_TRACE(core::JoinTypeName::toName(joinType));
+      const bool anti = joinType == core::JoinType::kAnti;
+      auto planNodeIdGenerator = std::make_shared<core::PlanNodeIdGenerator>();
+      auto plan =
+          PlanBuilder(planNodeIdGenerator)
+              .values({probe})
+              .hashJoin(
+                  {"t0"},
+                  {"u0"},
+                  PlanBuilder(planNodeIdGenerator).values({build}).planNode(),
+                  "element_at(u1, cast(1000 as integer))",
+                  anti ? std::vector<std::string>{"t0"}
+                       : std::vector<std::string>{"t0", "match"},
+                  joinType,
+                  true)
+              .planNode();
 
-    AssertQueryBuilder(plan)
-        .config(
-            core::QueryConfig::kParallelOutputJoinBuildRowsEnabled,
-            parallelBuildSideRowsEnabled_ ? "true" : "false")
-        .assertResults(makeRowVector(
-            {makeFlatVector<int32_t>(std::vector<int32_t>{-1, -2})}));
+      const auto expected = anti
+          ? makeRowVector(
+                {makeFlatVector<int32_t>(std::vector<int32_t>{-1, -2})})
+          : makeRowVector(
+                {probe->childAt(0),
+                 makeNullableFlatVector<bool>({std::nullopt, false, false})});
+      AssertQueryBuilder(plan)
+          .config(
+              core::QueryConfig::kParallelOutputJoinBuildRowsEnabled,
+              parallelBuildSideRowsEnabled_ ? "true" : "false")
+          .assertResults(expected);
+    }
   }
 }
 
