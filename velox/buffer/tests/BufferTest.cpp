@@ -250,7 +250,6 @@ TEST_F(BufferTest, appendEmpty) {
     auto* original = buffer.get();
     auto* end = buffer->asMutable<char>() + size;
     const auto capacity = buffer->capacity();
-    VLOG(1) << "Checking empty append to a buffer of size " << size;
 
     EXPECT_EQ(AlignedBuffer::appendTo<char>(&buffer, nullptr, 0), end);
     EXPECT_EQ(buffer.get(), original);
