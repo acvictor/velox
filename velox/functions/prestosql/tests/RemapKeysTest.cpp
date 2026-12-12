@@ -34,6 +34,33 @@ class RemapKeysTest : public test::FunctionBaseTest {
     assertEqualVectors(expected, result);
   }
 
+  template <typename T>
+  void testFloatingPointKeys() {
+    const auto nan = std::numeric_limits<T>::quiet_NaN();
+    auto inputMap = makeMapVector<T, int32_t>(
+        {{{nan, 1}, {1, 11}},
+         {{-nan, std::nullopt}},
+         {{nan, 3}},
+         {{nan, 4}},
+         {{nan, 5}},
+         {{0.0, 6}},
+         {{1, 7}}});
+    auto oldKeys = makeNullableArrayVector<T>(
+        {{-nan}, {nan}, {nan, -nan}, {nan}, {std::nullopt}, {-0.0}, {1}});
+    auto newKeys = makeNullableArrayVector<T>(
+        {{2}, {2}, {2, 3}, {std::nullopt}, {2}, {2}, {nan}});
+    auto expected = makeMapVector<T, int32_t>(
+        {{{2, 1}, {1, 11}},
+         {{2, std::nullopt}},
+         {{3, 3}},
+         {{nan, 4}},
+         {{nan, 5}},
+         {{2, 6}},
+         {{nan, 7}}});
+    testRemapKeys(
+        "remap_keys(c0, c1, c2)", {inputMap, oldKeys, newKeys}, expected);
+  }
+
   // Helper to build transform_keys CASE expression equivalent to remap_keys
   // for integer keys. Returns a transform_keys expression that maps each
   // oldKey to its corresponding newKey.
@@ -355,6 +382,9 @@ TEST_F(RemapKeysTest, duplicateOldKeys) {
 }
 
 TEST_F(RemapKeysTest, floatKeys) {
+  testFloatingPointKeys<float>();
+  testFloatingPointKeys<double>();
+
   auto inputMap = makeMapVector<float, int32_t>({
       {{1.5f, 10}, {2.5f, 20}, {3.5f, 30}},
   });

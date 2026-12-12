@@ -36,7 +36,9 @@ struct RemapKeysPrimitiveFunction {
     }
 
     // Build mapping from old keys to new keys
-    folly::F14FastMap<arg_type<Key>, arg_type<Key>> keyMapping;
+    typename util::floating_point::HashMapNaNAwareTypeTraits<
+        arg_type<Key>,
+        arg_type<Key>>::Type keyMapping;
 
     // The old and new key arrays don't need to be the same size.
     // If they differ, we only process up to the shorter array's length.
