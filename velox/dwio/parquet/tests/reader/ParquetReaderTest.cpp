@@ -1242,7 +1242,7 @@ TEST_F(ParquetReaderTest, unsignedIntegerFilters) {
       std::numeric_limits<int32_t>::min(),
       -1};
   const std::vector<int16_t> definitionLevels{1, 1, 0, 1, 1};
-  const auto filePath = tempPath_->path + "/unsigned.parquet";
+  const auto filePath = tempPath_->getPath() + "/unsigned.parquet";
 
   for (const auto dictionary : {false, true}) {
     for (const auto statistics : {false, true}) {
