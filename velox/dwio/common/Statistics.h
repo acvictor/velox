@@ -235,18 +235,25 @@ class DoubleColumnStatistics : public virtual ColumnStatistics {
       std::optional<uint64_t> size,
       std::optional<double> min,
       std::optional<double> max,
-      std::optional<double> sum)
+      std::optional<double> sum,
+      bool mayHaveNaN = false)
       : ColumnStatistics(valueCount, hasNull, rawSize, size),
         min_(min),
         max_(max),
-        sum_(sum) {}
+        sum_(sum),
+        mayHaveNaN_(mayHaveNaN) {}
 
   DoubleColumnStatistics(
       const ColumnStatistics& colStats,
       std::optional<double> min,
       std::optional<double> max,
-      std::optional<double> sum)
-      : ColumnStatistics(colStats), min_(min), max_(max), sum_(sum) {}
+      std::optional<double> sum,
+      bool mayHaveNaN = false)
+      : ColumnStatistics(colStats),
+        min_(min),
+        max_(max),
+        sum_(sum),
+        mayHaveNaN_(mayHaveNaN) {}
 
   ~DoubleColumnStatistics() override = default;
 
@@ -267,6 +274,11 @@ class DoubleColumnStatistics : public virtual ColumnStatistics {
     return sum_;
   }
 
+  /// Whether NaNs may be present even when min/max bounds are available.
+  bool mayHaveNaN() const {
+    return mayHaveNaN_;
+  }
+
   std::string toString() const override;
 
  protected:
@@ -275,6 +287,7 @@ class DoubleColumnStatistics : public virtual ColumnStatistics {
   std::optional<double> min_;
   std::optional<double> max_;
   std::optional<double> sum_;
+  bool mayHaveNaN_{false};
 };
 
 /// Statistics for all integer columns, such as byte, short, int, and long.

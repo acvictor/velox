@@ -18,6 +18,7 @@
 #include "velox/dwio/common/Reader.h"
 #include "velox/dwio/common/SelectiveStructColumnReader.h"
 #include "velox/dwio/common/Statistics.h"
+#include "velox/dwio/common/StatisticsBuilder.h"
 #include "velox/vector/tests/utils/VectorTestBase.h"
 
 #include <gmock/gmock.h>
@@ -325,6 +326,41 @@ TEST_F(ScanSpecTest, testFilters) {
 }
 
 // A child added after a snapshot was taken appears at the end of the next one.
+TEST_F(ScanSpecTest, floatingPointStatisticsWithNaN) {
+  DoubleRange greaterThan(5, false, true, 0, true, false, false);
+  DoubleRange bounded(5, false, true, 10, false, false, false);
+  dwio::common::DoubleColumnStatistics completeBounds(
+      3, false, std::nullopt, std::nullopt, 1, 2, std::nullopt);
+  dwio::common::DoubleColumnStatistics boundsExcludingNaN(
+      3,
+      false,
+      std::nullopt,
+      std::nullopt,
+      1,
+      2,
+      std::nullopt,
+      /*mayHaveNaN=*/true);
+  for (const auto& type : std::vector<TypePtr>{REAL(), DOUBLE()}) {
+    EXPECT_FALSE(testFilter(&greaterThan, &completeBounds, 3, type));
+    EXPECT_FALSE(testFilter(&bounded, &completeBounds, 3, type));
+    EXPECT_TRUE(testFilter(&greaterThan, &boundsExcludingNaN, 3, type));
+    EXPECT_FALSE(testFilter(&bounded, &boundsExcludingNaN, 3, type));
+
+    dwio::stats::DoubleStatisticsBuilder builder{
+        dwio::stats::StatisticsBuilderOptions{0}};
+    builder.merge(boundsExcludingNaN);
+    builder.merge(completeBounds);
+    auto merged = builder.build();
+    EXPECT_TRUE(testFilter(&greaterThan, merged.get(), 6, type));
+    EXPECT_FALSE(testFilter(&bounded, merged.get(), 6, type));
+
+    builder.reset();
+    builder.merge(completeBounds);
+    auto reset = builder.build();
+    EXPECT_FALSE(testFilter(&greaterThan, reset.get(), 3, type));
+  }
+}
+
 TEST_F(ScanSpecTest, stableChildrenAfterAddingChild) {
   ScanSpec scanSpec("<root>");
   scanSpec.addField("c0", 0);

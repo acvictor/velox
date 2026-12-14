@@ -3166,13 +3166,14 @@ TEST_F(ParquetReaderTest, floatingPointStatisticsWithNaN) {
       const auto check = [&](std::unique_ptr<Filter> filter,
                              const RowVectorPtr& expected,
                              bool matchesStatistics) {
+        auto filteredReader = createReaderInMemory(*sink);
         auto scanSpec = makeScanSpec(data->rowType());
         scanSpec->childByName("a")->setFilter(filter->clone());
-        EXPECT_EQ(testFilters(*scanSpec, *reader), matchesStatistics);
+        EXPECT_EQ(testFilters(*scanSpec, *filteredReader), matchesStatistics);
         FilterMap filters;
         filters.emplace("a", std::move(filter));
         assertReadWithReaderAndFilters(
-            *reader, data->rowType(), std::move(filters), expected);
+            *filteredReader, data->rowType(), std::move(filters), expected);
       };
       check(
           std::make_unique<FloatingPointRange<T>>(

@@ -260,6 +260,7 @@ class DoubleStatisticsBuilder : public virtual StatisticsBuilder,
     min_ = std::numeric_limits<double>::infinity();
     max_ = -std::numeric_limits<double>::infinity();
     sum_ = 0;
+    mayHaveNaN_ = false;
   }
 
   void clear() {

@@ -323,6 +323,7 @@ std::unique_ptr<dwio::common::ColumnStatistics> buildColumnStatisticsFromThrift(
           getMax<int64_t>(columnChunkStats),
           std::nullopt);
     case TypeKind::REAL:
+      // Parquet bounds exclude NaNs and cannot establish their absence.
       return std::make_unique<dwio::common::DoubleColumnStatistics>(
           valueCount,
           hasNull,
@@ -330,7 +331,8 @@ std::unique_ptr<dwio::common::ColumnStatistics> buildColumnStatisticsFromThrift(
           std::nullopt,
           getMin<float>(columnChunkStats),
           getMax<float>(columnChunkStats),
-          std::nullopt);
+          std::nullopt,
+          /*mayHaveNaN=*/true);
     case TypeKind::DOUBLE:
       return std::make_unique<dwio::common::DoubleColumnStatistics>(
           valueCount,
@@ -339,7 +341,8 @@ std::unique_ptr<dwio::common::ColumnStatistics> buildColumnStatisticsFromThrift(
           std::nullopt,
           getMin<double>(columnChunkStats),
           getMax<double>(columnChunkStats),
-          std::nullopt);
+          std::nullopt,
+          /*mayHaveNaN=*/true);
     case TypeKind::VARCHAR:
     case TypeKind::VARBINARY:
       return std::make_unique<dwio::common::StringColumnStatistics>(

@@ -294,6 +294,7 @@ std::unique_ptr<ColumnStatistics> IntegerStatisticsBuilder::build() const {
 void DoubleStatisticsBuilder::addValues(double value, uint64_t count) {
   increaseValueCount(count);
   if (std::isnan(value)) {
+    mayHaveNaN_ = true;
     clear();
     return;
   }
@@ -328,6 +329,7 @@ void DoubleStatisticsBuilder::merge(
   }
   mergeMin(min_, stats->getMinimum());
   mergeMax(max_, stats->getMaximum());
+  mayHaveNaN_ |= stats->mayHaveNaN();
   mergeCount(sum_, stats->getSum());
   if (sum_.has_value() && std::isnan(sum_.value())) {
     sum_.reset();
@@ -339,7 +341,7 @@ std::unique_ptr<ColumnStatistics> DoubleStatisticsBuilder::build() const {
   auto max = isAllNull() ? std::nullopt : max_;
   auto sum = isAllNull() ? std::nullopt : sum_;
   auto result = std::make_unique<DoubleColumnStatistics>(
-      static_cast<const ColumnStatistics&>(*this), min, max, sum);
+      static_cast<const ColumnStatistics&>(*this), min, max, sum, mayHaveNaN_);
   if (auto numDistinct = estimateNumDistinct()) {
     result->setNumDistinct(*numDistinct);
   }

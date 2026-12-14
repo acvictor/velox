@@ -2435,8 +2435,11 @@ TEST_F(ParquetTableScanTest, statsBasedFileSkipping) {
   testFileSkipping("c0 >= 200", 1, 1);
   // High-range file (min=200) is skipped, low-range file is read.
   testFileSkipping("c0 <= 99", 1, 1);
-  // Double column: both files skipped.
-  testFileSkipping("c1 > 500.0", 2, 0);
+  // Parquet bounds exclude NaNs, which pass an unbounded greater-than filter.
+  testFileSkipping("c1 > 500.0", 0, 2);
+  // Filters that reject NaNs can still skip both files.
+  testFileSkipping("c1 BETWEEN 500.0 AND 600.0", 2, 0);
+  testFileSkipping("c1 < 0.0", 2, 0);
   // String column: low-range has ["a".."d"], high-range has ["p".."s"], both
   // skipped.
   testFileSkipping("c2 = 'z'", 2, 0);

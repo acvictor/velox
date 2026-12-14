@@ -270,8 +270,8 @@ bool testDoubleFilter(
     return true;
   }
 
-  // Floating-point bounds may exclude NaNs, e.g. in Parquet statistics.
-  if (filter->testDouble(std::numeric_limits<double>::quiet_NaN())) {
+  if (doubleStats->mayHaveNaN() &&
+      filter->testDouble(std::numeric_limits<double>::quiet_NaN())) {
     return true;
   }
 
