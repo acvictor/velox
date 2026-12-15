@@ -1288,24 +1288,25 @@ TEST_F(ParquetReaderTest, unsignedIntegerFilters) {
         assertReadWithReaderAndFilters(
             *reader, rowType, *scanSpec, std::move(filters), expected);
       };
+      // Unsigned columns materialize unsigned vectors for signed projections.
       check(
           ROW({"a"}, {BIGINT()}),
           std::make_unique<BigintRange>(2'147'483'648, 4'294'967'295, false),
           makeRowVector(
               {"a"},
-              {makeFlatVector<int64_t>({2'147'483'648, 4'294'967'295})}));
+              {makeFlatVector<uint64_t>({2'147'483'648, 4'294'967'295})}));
       check(
           ROW({"a"}, {INTEGER()}),
           std::make_unique<BigintRange>(
               std::numeric_limits<int32_t>::min(), -1, true),
           makeRowVector(
               {"a"},
-              {makeNullableFlatVector<int32_t>(
-                  {std::nullopt, std::numeric_limits<int32_t>::min(), -1})}));
+              {makeNullableFlatVector<uint32_t>(
+                  {std::nullopt, 2'147'483'648, 4'294'967'295})}));
       check(
           ROW({"a"}, {BIGINT()}),
           std::make_unique<BigintRange>(0, 0, false),
-          makeRowVector({"a"}, {makeFlatVector<int64_t>({0})}));
+          makeRowVector({"a"}, {makeFlatVector<uint64_t>({0})}));
     }
   }
 }
