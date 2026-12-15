@@ -13,6 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+#include <re2/re2.h>
 #include <exception>
 #include <optional>
 
@@ -83,11 +84,11 @@ TEST_F(RegexpReplaceTest, withReplacement) {
   EXPECT_EQ(regexpReplace("(?<word>", R"(\Q(?<word>\E)", "x"), "x");
   EXPECT_EQ(regexpReplace(R"(\a)", R"(\Q\\E(?<g>a))", "${g}"), "a");
   for (const auto& pattern : {"(?<=a)b", "(?<!a)b"}) {
+    const re2::RE2 regex(pattern, re2::RE2::Quiet);
     VELOX_ASSERT_THROW(
         regexpReplace("ab", pattern, "x"),
         fmt::format(
-            "Invalid regular expression {}: invalid perl operator: (?<.",
-            pattern));
+            "Invalid regular expression {}: {}.", pattern, regex.error()));
   }
   EXPECT_EQ(regexpReplace("abcd", "cd", "ef"), "abef");
   EXPECT_EQ(regexpReplace("abc", "\\w", ""), "");
