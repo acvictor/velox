@@ -1271,20 +1271,18 @@ TEST_F(ParquetReaderTest, unsignedIntegerFilters) {
       const auto check = [&](const RowTypePtr& rowType,
                              std::unique_ptr<Filter> filter,
                              const RowVectorPtr& expected) {
-        auto bundle = ParquetReaderBuilder(
-                          leafPool_.get(),
-                          dataIoStats_,
-                          metadataIoStats_,
-                          filePath,
-                          rowType)
-                          .build();
+        auto input = std::make_unique<BufferedInput>(
+            std::make_shared<LocalReadFile>(filePath),
+            FileIoContext{.pool = leafPool_.get()});
+        auto reader = std::make_unique<ParquetReader>(
+            std::move(input), makeDefaultReaderOptions());
         auto scanSpec = makeScanSpec(rowType);
         scanSpec->childByName("a")->setFilter(filter->clone());
-        EXPECT_TRUE(testFilters(*scanSpec, *bundle.reader));
+        EXPECT_TRUE(testFilters(*scanSpec, *reader));
         FilterMap filters;
         filters.emplace("a", std::move(filter));
         assertReadWithReaderAndFilters(
-            *bundle.reader, rowType, std::move(filters), expected);
+            *reader, rowType, std::move(filters), expected);
       };
       check(
           ROW({"a"}, {BIGINT()}),
