@@ -1480,7 +1480,6 @@ TEST_F(VectorHasherTest, nullableLookupWithMultiplier) {
         auto hashes = makeZeroHashes(probe->size());
         std::fill(hashes.begin(), hashes.end(), kInitialHash);
         VectorHasher::ScratchMemory scratch;
-        VLOG(1) << "Checking nullable value IDs with multiplier " << multiplier;
         hasher->lookupValueIds(*probe, rows, scratch, hashes);
 
         for (vector_size_t row = 0; row < probe->size(); ++row) {
