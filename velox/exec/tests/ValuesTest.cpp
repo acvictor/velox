@@ -130,11 +130,7 @@ TEST_F(ValuesTest, valuesWithRepeat) {
     for (auto i = 0; i < repeatTimes; ++i) {
       expected.insert(expected.end(), {input_, input2_});
     }
-    if (expected.empty()) {
-      AssertQueryBuilder(plan).assertEmptyResults();
-    } else {
-      AssertQueryBuilder(plan).assertResults(expected);
-    }
+    AssertQueryBuilder(plan).assertResults(expected);
   }
 }
 
