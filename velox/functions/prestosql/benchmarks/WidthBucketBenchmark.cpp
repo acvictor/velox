@@ -40,7 +40,7 @@ struct WidthBucketFunction {
 
     if (operand < lower) {
       result = 0;
-    } else if (operand > upper) {
+    } else if (operand >= upper) {
       result = bucketCount + 1;
     } else {
       result =

@@ -274,6 +274,18 @@ Mathematical Functions
     Returns the bin number of ``x`` in an equi-width histogram with the
     specified ``bound1`` and ``bound2`` bounds and ``n`` number of buckets.
 
+    When ``bound1 < bound2``, values below ``bound1`` return 0, ``bound1``
+    returns 1, and values at or above ``bound2`` return ``n + 1``.
+    When ``bound1 > bound2``, bucket numbering is reversed: values at or
+    above ``bound1`` return 0, ``bound2`` returns ``n``, and values below
+    ``bound2`` return ``n + 1``.
+
+    Raises an error if ``n`` is not positive, ``x`` is NaN, either bound is
+    non-finite, or the bounds are equal. Also raises an error if ``n`` is
+    9223372036854775807 and ``x`` is at or above the greater bound, because
+    the intermediate ``n + 1`` bucket number overflows BIGINT. This check
+    applies before reversing the bucket numbering for descending bounds.
+
 .. function:: width_bucket(x, bins) -> bigint
    :noindex:
 
