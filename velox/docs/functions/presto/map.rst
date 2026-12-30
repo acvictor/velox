@@ -154,7 +154,8 @@ Map Functions
 .. function:: remap_keys(map(K,V), array(K), array(K)) -> map(K,V)
 
       Returns a map with keys remapped according to the oldKeys and newKeys arrays.
-      Unmapped keys remain unchanged. Values are preserved. Null keys are ignored. ::
+      Unmapped keys remain unchanged. Values are preserved. Null keys are ignored.
+      For REAL and DOUBLE keys, NANs (Not-a-Number) are considered equal. ::
 
           SELECT remap_keys(MAP(ARRAY[1, 2, 3], ARRAY[10, 20, 30]), ARRAY[1, 3], ARRAY[100, 300]); -- {100 -> 10, 2 -> 20, 300 -> 30}
           SELECT remap_keys(MAP(ARRAY['a', 'b', 'c'], ARRAY[1, 2, 3]), ARRAY['a', 'c'], ARRAY['alpha', 'charlie']); -- {alpha -> 1, b -> 2, charlie -> 3}
