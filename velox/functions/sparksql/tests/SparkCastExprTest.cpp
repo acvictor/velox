@@ -2085,6 +2085,7 @@ TEST_F(SparkCastExprTest, stringToTime) {
 }
 
 TEST_F(SparkCastExprTest, timestampToIntegral) {
+  // Large epoch values must not round across second boundaries via double.
   testAllModes(
       makeFlatVector<Timestamp>({
           Timestamp(-10'000'000'001, 999'999'000),
