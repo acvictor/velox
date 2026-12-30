@@ -64,7 +64,10 @@ Array Functions
 .. function:: array_frequency(array(E) x) -> map(E, int)
 
     Returns a map: keys are the unique elements in the array, values are how many times the key appears.
-    Ignores null elements. Empty array returns empty map. E must be bigint or varchar. ::
+    Ignores null elements. Empty array returns empty map.
+    E must be BOOLEAN, TINYINT, SMALLINT, INTEGER, BIGINT, HUGEINT, REAL, DOUBLE,
+    TIMESTAMP, DATE, or VARCHAR. For REAL and DOUBLE, NANs (Not-a-Number) are
+    considered equal. ::
 
         SELECT array_frequency(ARRAY [1, 1, 2, 2, 2, 2]); -- {1 -> 2, 2 -> 4}
         SELECT array_frequency(ARRAY [1, 1, NULL, NULL, NULL]); -- {1 -> 2}
