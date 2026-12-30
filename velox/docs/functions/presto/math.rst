@@ -274,6 +274,11 @@ Mathematical Functions
     Returns the bin number of ``x`` in an equi-width histogram with the
     specified ``bound1`` and ``bound2`` bounds and ``n`` number of buckets.
 
+    Finite inputs can produce non-finite intermediate values. The intermediate
+    bucket number uses Java narrowing semantics: NaN becomes 0, and values at
+    or above 2^63 become 9223372036854775807. For descending bounds, the
+    subsequent BIGINT arithmetic wraps on overflow.
+
 .. function:: width_bucket(x, bins) -> bigint
    :noindex:
 

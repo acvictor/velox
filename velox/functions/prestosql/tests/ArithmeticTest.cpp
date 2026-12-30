@@ -613,6 +613,25 @@ TEST_F(ArithmeticTest, widthBucket) {
   EXPECT_EQ(0, widthBucket(kInf, 4, 0, 3));
   EXPECT_EQ(5, widthBucket(-1, 3.2, 0, 4));
 
+  // Finite interior inputs can produce NaN or infinity before narrowing.
+  EXPECT_EQ(0, widthBucket(9e307, -1e308, 1e308, 10));
+  EXPECT_EQ(11, widthBucket(9e307, 1e308, -1e308, 10));
+  EXPECT_EQ(kMaxInt64, widthBucket(1e308, 0, 1.5e308, 10));
+  EXPECT_EQ(11 - kMaxInt64, widthBucket(1e308, 1.5e308, 0, 10));
+
+  // An interior operand can round to the out-of-range double 2^63.
+  const auto nearUpper = std::nextafter(0.5, 0.0);
+  EXPECT_EQ(kMaxInt64, widthBucket(nearUpper, -0.5, 0.5, kMaxInt64 - 1));
+  EXPECT_EQ(0, widthBucket(nearUpper, 0.5, -0.5, kMaxInt64 - 1));
+  EXPECT_EQ(int64_t{1} << 62, widthBucket(0.5, 0, 1, kMaxInt64));
+
+  // Reversing bucket zero with the largest count wraps as in Java.
+  EXPECT_EQ(
+      std::numeric_limits<int64_t>::min(),
+      widthBucket(9e307, 1e308, -1e308, kMaxInt64));
+  EXPECT_EQ(
+      std::numeric_limits<int64_t>::min(), widthBucket(-1, 1, 0, kMaxInt64));
+
   // failure
   VELOX_ASSERT_THROW(
       widthBucket(3.14, 0, 4, 0), "bucketCount must be greater than 0");

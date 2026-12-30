@@ -30,6 +30,7 @@
 
 #include "folly/CPortability.h"
 #include "folly/Likely.h"
+#include "velox/common/base/CheckedArithmetic.h"
 #include "velox/common/base/Doubles.h"
 #include "velox/common/base/Exceptions.h"
 #include "velox/common/base/Macros.h"
@@ -500,13 +501,22 @@ struct WidthBucketFunction {
           operand);
       result = bucketCount + 1;
     } else {
-      result =
-          (int64_t)((double)bucketCount * (operand - lower) / (upper - lower) +
-                    1);
+      const double bucket = static_cast<double>(bucketCount) *
+              (operand - lower) / (upper - lower) +
+          1;
+      // Java narrowing maps NaN to zero and saturates positive overflow.
+      if (std::isnan(bucket)) {
+        result = 0;
+      } else if (bucket >= kMinDoubleAboveInt64Max) {
+        result = std::numeric_limits<int64_t>::max();
+      } else {
+        result = static_cast<int64_t>(bucket);
+      }
     }
 
     if (bound1 > bound2) {
-      result = bucketCount - result + 1;
+      // Java wraps when reversing bucket zero with the largest count.
+      addWithOverflow(bucketCount - result, int64_t{1}, &result);
     }
   }
 };
