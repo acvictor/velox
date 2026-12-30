@@ -244,7 +244,7 @@ TEST_F(BufferTest, testReallocate) {
 
 TEST_F(BufferTest, appendEmpty) {
   auto buffer = AlignedBuffer::allocate<char>(4, pool_.get());
-  for (const auto size : {size_t{0}, size_t{4}, buffer->capacity()}) {
+  for (const auto size : {uint64_t{0}, uint64_t{4}, buffer->capacity()}) {
     SCOPED_TRACE(size);
     buffer->setSize(size);
     auto* original = buffer.get();
