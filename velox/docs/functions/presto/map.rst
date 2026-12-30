@@ -210,7 +210,8 @@ Map Functions
 .. function:: map_keys_overlap(map(K,V), array(K)) -> boolean
 
     Returns true if any key in the map matches any element in the given array, false otherwise.
-    Returns false if either the map or array is empty. Null keys in the array are ignored. ::
+    Returns false if either the map or array is empty. Null keys in the array are ignored.
+    For REAL and DOUBLE keys, NANs (Not-a-Number) are considered equal. ::
 
         SELECT map_keys_overlap(MAP(ARRAY[1, 2, 3], ARRAY[10, 20, 30]), ARRAY[1, 5]); -- true
         SELECT map_keys_overlap(MAP(ARRAY[1, 2, 3], ARRAY[10, 20, 30]), ARRAY[4, 5]); -- false
